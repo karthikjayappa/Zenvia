@@ -80,3 +80,36 @@ def init_db():
             "CREATE INDEX IF NOT EXISTS idx_tasks_user_completed_at "
             "ON tasks(user_id, completed_at)"
         )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS focus_sessions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                duration_minutes INTEGER NOT NULL
+                    CHECK(duration_minutes IN (5, 15, 25)),
+                session_type TEXT NOT NULL
+                    CHECK(session_type IN ('focus', 'short_break', 'long_break')),
+                status TEXT NOT NULL
+                    CHECK(status IN ('running', 'paused', 'completed', 'cancelled')),
+                started_at TEXT NOT NULL,
+                ends_at TEXT,
+                remaining_seconds INTEGER NOT NULL CHECK(remaining_seconds >= 0),
+                completed_at TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                CHECK(
+                    (session_type = 'focus' AND duration_minutes = 25) OR
+                    (session_type = 'short_break' AND duration_minutes = 5) OR
+                    (session_type = 'long_break' AND duration_minutes = 15)
+                )
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_focus_sessions_user_completed "
+            "ON focus_sessions(user_id, status, session_type, completed_at)"
+        )
+        connection.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_focus_sessions_one_active "
+            "ON focus_sessions(user_id) WHERE status IN ('running', 'paused')"
+        )

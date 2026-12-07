@@ -106,7 +106,9 @@ export default function Dashboard() {
           value={focus.available ? `${focus.today_minutes} min` : "Not tracked"}
           detail={
             focus.available
-              ? "Time recorded in focus sessions"
+              ? focus.completed_focus_sessions === 0
+                ? "No completed focus sessions today yet."
+                : `${focus.completed_focus_sessions} completed focus session${focus.completed_focus_sessions === 1 ? "" : "s"} today`
               : "Focus session tracking isn’t available yet."
           }
           to="/focus"

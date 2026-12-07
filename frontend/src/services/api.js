@@ -88,6 +88,26 @@ export const updateTaskCompletion = (taskId, completed) =>
     method: "PATCH",
     body: JSON.stringify({ completed }),
   });
+export const getActiveFocusSession = () => request("/focus/active");
+export const getFocusHistory = (limit = 10) =>
+  request(`/focus/history?limit=${limit}`);
+export const getFocusSummary = () => {
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  return request("/focus/summary", { headers: { "X-Timezone": timezone } });
+};
+export const startFocusSession = (sessionType) =>
+  request("/focus/start", {
+    method: "POST",
+    body: JSON.stringify({ session_type: sessionType }),
+  });
+export const pauseFocusSession = (sessionId) =>
+  request(`/focus/sessions/${sessionId}/pause`, { method: "POST" });
+export const resumeFocusSession = (sessionId) =>
+  request(`/focus/sessions/${sessionId}/resume`, { method: "POST" });
+export const completeFocusSession = (sessionId) =>
+  request(`/focus/sessions/${sessionId}/complete`, { method: "POST" });
+export const cancelFocusSession = (sessionId) =>
+  request(`/focus/sessions/${sessionId}/cancel`, { method: "POST" });
 export const getMoods = () => request("/moods");
 export const createMood = (mood, note = "") =>
   request("/moods", { method: "POST", body: JSON.stringify({ mood, note }) });

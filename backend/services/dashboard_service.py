@@ -22,6 +22,7 @@ def get_dashboard(user_id, timezone_name="UTC"):
     week_start_utc = _utc_midnight(week_start, student_timezone)
     week_end_utc = _utc_midnight(week_end, student_timezone)
     activity_start_utc = _utc_midnight(activity_start, student_timezone)
+    today_start_utc = _utc_midnight(today, student_timezone)
     tomorrow_utc = _utc_midnight(tomorrow, student_timezone)
 
     with get_connection() as connection:
@@ -58,6 +59,14 @@ def get_dashboard(user_id, timezone_name="UTC"):
         mood_count = connection.execute(
             "SELECT COUNT(*) FROM moods WHERE user_id = ?", (user_id,)
         ).fetchone()[0]
+        focus_summary = connection.execute(
+            "SELECT "
+            "COALESCE(SUM(duration_minutes), 0) AS today_minutes, "
+            "COUNT(*) AS completed_focus_sessions "
+            "FROM focus_sessions WHERE user_id = ? AND session_type = 'focus' "
+            "AND status = 'completed' AND completed_at >= ? AND completed_at < ?",
+            (user_id, today_start_utc, tomorrow_utc),
+        ).fetchone()
         weekly_counts = connection.execute(
             "SELECT COUNT(*) AS total, "
             "COALESCE(SUM(CASE WHEN completed IS NOT NULL THEN 1 ELSE 0 END), 0) "
@@ -128,7 +137,11 @@ def get_dashboard(user_id, timezone_name="UTC"):
             "latest": mood_history[0] if mood_history else None,
             "recent": mood_history,
         },
-        "focus": {"available": False, "today_minutes": None},
+        "focus": {
+            "available": True,
+            "today_minutes": focus_summary["today_minutes"],
+            "completed_focus_sessions": focus_summary["completed_focus_sessions"],
+        },
         "weekly_progress": {
             "completed": weekly_completed,
             "total": weekly_total,
@@ -148,4 +161,8 @@ def get_dashboard(user_id, timezone_name="UTC"):
 
 def _utc_midnight(day, student_timezone):
     local_midnight = datetime.combine(day, time.min, tzinfo=student_timezone)
-    return local_midnight.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+    return (
+        local_midnight.astimezone(timezone.utc)
+        .isoformat(timespec="milliseconds")
+        .replace("+00:00", "")
+    )

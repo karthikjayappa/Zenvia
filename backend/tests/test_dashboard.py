@@ -67,7 +67,14 @@ class DashboardTests(unittest.TestCase):
         })
         self.assertIsNone(data["mood"]["latest"])
         self.assertEqual(data["mood"]["recent"], [])
-        self.assertEqual(data["focus"], {"available": False, "today_minutes": None})
+        self.assertEqual(
+            data["focus"],
+            {
+                "available": True,
+                "today_minutes": 0,
+                "completed_focus_sessions": 0,
+            },
+        )
         self.assertEqual(data["weekly_progress"]["completed"], 0)
         self.assertEqual(data["weekly_progress"]["total"], 0)
         self.assertEqual(data["weekly_progress"]["tracked"], 0)
