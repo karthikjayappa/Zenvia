@@ -47,3 +47,73 @@ test("refreshes a stale CSRF token and retries the mutation once", async () => {
     globalThis.fetch = originalFetch;
   }
 });
+
+test("chatbot calls use the protected, conversation-scoped API", async () => {
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  globalThis.fetch = async (url, options = {}) => {
+    requests.push({
+      url,
+      method: options.method || "GET",
+      credentials: options.credentials,
+      csrfToken: options.headers?.get("X-CSRF-Token"),
+      body: options.body ? JSON.parse(options.body) : undefined,
+    });
+    if (url === "/api/auth/csrf") return jsonResponse({ csrf_token: "chat-token" });
+    if (url.startsWith("/api/chatbot/history?") && options.method === "DELETE") {
+      return jsonResponse({ deleted: 2 });
+    }
+    if (url === "/api/chatbot/message") return jsonResponse({ reply: "A small step." });
+    return jsonResponse({ messages: [], retention_hours: 24, max_messages: 12 });
+  };
+
+  try {
+    const {
+      clearChatbotHistory,
+      getChatbotHistory,
+      sendChatbotMessage,
+    } = await import("../src/services/api.js?chatbot-api-test");
+    const conversationId = "a0b1c2d3-e4f5-4678-9012-abcdefabcdef";
+
+    await getChatbotHistory(conversationId);
+    await sendChatbotMessage(conversationId, "Help me focus.");
+    await clearChatbotHistory(conversationId);
+
+    assert.deepEqual(
+      requests.filter(({ url }) => url.startsWith("/api/chatbot/")).map(
+        ({ url, method, credentials, csrfToken }) => ({
+          url,
+          method,
+          credentials,
+          csrfToken,
+        }),
+      ),
+      [
+        {
+          url: `/api/chatbot/history?conversation_id=${conversationId}`,
+          method: "GET",
+          credentials: "include",
+          csrfToken: null,
+        },
+        {
+          url: "/api/chatbot/message",
+          method: "POST",
+          credentials: "include",
+          csrfToken: "chat-token",
+        },
+        {
+          url: `/api/chatbot/history?conversation_id=${conversationId}`,
+          method: "DELETE",
+          credentials: "include",
+          csrfToken: "chat-token",
+        },
+      ],
+    );
+    assert.deepEqual(
+      requests.find(({ url }) => url === "/api/chatbot/message").body,
+      { conversation_id: conversationId, message: "Help me focus." },
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

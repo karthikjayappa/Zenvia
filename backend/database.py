@@ -113,3 +113,24 @@ def init_db():
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_focus_sessions_one_active "
             "ON focus_sessions(user_id) WHERE status IN ('running', 'paused')"
         )
+        connection.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS chatbot_messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                conversation_id TEXT NOT NULL CHECK(length(conversation_id) = 36),
+                role TEXT NOT NULL CHECK(role IN ('user', 'assistant')),
+                content TEXT NOT NULL CHECK(length(content) BETWEEN 1 AND 4000),
+                created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now')),
+                expires_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_chatbot_messages_owner_conversation
+                ON chatbot_messages(user_id, conversation_id, id);
+            CREATE INDEX IF NOT EXISTS idx_chatbot_messages_expiry
+                ON chatbot_messages(expires_at);
+            """
+        )
+        connection.execute(
+            "DELETE FROM chatbot_messages WHERE expires_at <= "
+            "strftime('%Y-%m-%dT%H:%M:%f', 'now')"
+        )

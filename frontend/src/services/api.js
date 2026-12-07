@@ -111,3 +111,15 @@ export const cancelFocusSession = (sessionId) =>
 export const getMoods = () => request("/moods");
 export const createMood = (mood, note = "") =>
   request("/moods", { method: "POST", body: JSON.stringify({ mood, note }) });
+export const getChatbotHistory = (conversationId) =>
+  request(`/chatbot/history?conversation_id=${encodeURIComponent(conversationId)}`);
+export const sendChatbotMessage = (conversationId, message) =>
+  request("/chatbot/message", {
+    method: "POST",
+    body: JSON.stringify({ conversation_id: conversationId, message }),
+  });
+export const clearChatbotHistory = (conversationId) =>
+  request(
+    `/chatbot/history?conversation_id=${encodeURIComponent(conversationId)}`,
+    { method: "DELETE" },
+  );

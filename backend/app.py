@@ -13,6 +13,20 @@ from routes.focus import focus_bp
 from routes.mood import mood_bp
 from routes.progress import progress_bp
 from routes.tasks import tasks_bp
+from services.chatbot_service import SlidingWindowRateLimiter
+
+
+def _positive_int_env(name, default):
+    value = os.environ.get(name)
+    if value is None:
+        return default
+    try:
+        parsed = int(value)
+    except ValueError as error:
+        raise ValueError(f"{name} must be a positive integer.") from error
+    if parsed < 1:
+        raise ValueError(f"{name} must be a positive integer.")
+    return parsed
 
 
 def create_app(test_config=None):
@@ -33,9 +47,37 @@ def create_app(test_config=None):
         SESSION_COOKIE_SAMESITE=cookie_samesite,
         SESSION_COOKIE_SECURE=cookie_secure,
         FRONTEND_ORIGINS=FRONTEND_ORIGINS,
+        CHATBOT_PROVIDER=os.environ.get("CHATBOT_PROVIDER", "ollama").strip().lower(),
+        OLLAMA_BASE_URL=os.environ.get(
+            "OLLAMA_BASE_URL", "http://127.0.0.1:11434"
+        ).rstrip("/"),
+        OLLAMA_MODEL=os.environ.get("OLLAMA_MODEL", "llama3:latest"),
+        CHATBOT_TIMEOUT_SECONDS=_positive_int_env(
+            "CHATBOT_TIMEOUT_SECONDS", 20
+        ),
+        CHATBOT_MAX_MESSAGE_LENGTH=_positive_int_env(
+            "CHATBOT_MAX_MESSAGE_LENGTH", 2000
+        ),
+        CHATBOT_MAX_CONTEXT_MESSAGES=_positive_int_env(
+            "CHATBOT_MAX_CONTEXT_MESSAGES", 12
+        ),
+        CHATBOT_RETENTION_HOURS=_positive_int_env(
+            "CHATBOT_RETENTION_HOURS", 24
+        ),
+        CHATBOT_RATE_LIMIT=_positive_int_env("CHATBOT_RATE_LIMIT", 10),
+        CHATBOT_RATE_WINDOW_SECONDS=_positive_int_env(
+            "CHATBOT_RATE_WINDOW_SECONDS", 60
+        ),
     )
     if test_config:
         app.config.update(test_config)
+    if not 2 <= app.config["CHATBOT_MAX_CONTEXT_MESSAGES"] <= 40:
+        raise ValueError(
+            "CHATBOT_MAX_CONTEXT_MESSAGES must be between 2 and 40."
+        )
+    if app.config["CHATBOT_RETENTION_HOURS"] > 720:
+        raise ValueError("CHATBOT_RETENTION_HOURS must be 720 or fewer.")
+    app.extensions["chatbot_rate_limiter"] = SlidingWindowRateLimiter()
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(dashboard_bp)

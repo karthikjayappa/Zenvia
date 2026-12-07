@@ -218,7 +218,7 @@ export default function BreathingExercise({
             aria-label={`${exercise.name} breathing guide`}
           >
             <div
-              className="breathing-orb"
+              className="guided-breathing-orb"
               aria-hidden="true"
               style={{ "--breathing-scale": progress.scale }}
             />
