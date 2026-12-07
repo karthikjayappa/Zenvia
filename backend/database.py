@@ -1,0 +1,33 @@
+from contextlib import contextmanager
+import sqlite3
+
+from config import DATABASE_PATH
+
+
+@contextmanager
+def get_connection():
+    connection = sqlite3.connect(DATABASE_PATH)
+    connection.row_factory = sqlite3.Row
+    try:
+        yield connection
+    finally:
+        connection.close()
+
+
+def init_db():
+    with get_connection() as connection:
+        connection.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS tasks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                title TEXT NOT NULL CHECK(length(title) BETWEEN 1 AND 200),
+                created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now'))
+            );
+            CREATE TABLE IF NOT EXISTS moods (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                mood TEXT NOT NULL CHECK(mood IN ('Great', 'Good', 'Okay', 'Low', 'Stressed')),
+                note TEXT NOT NULL DEFAULT '' CHECK(length(note) <= 1000),
+                created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now'))
+            );
+            """
+        )

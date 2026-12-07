@@ -1,0 +1,11 @@
+.welcome-card {
+  box-shadow: 0 10px 28px rgba(47, 114, 93, 0.06);
+}
+
+.card-grid > .card {
+  min-height: 170px;
+}
+
+.card-grid > .card .text-link {
+  margin-top: 12px;
+}
