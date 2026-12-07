@@ -1,38 +1,163 @@
+import { useCallback, useEffect, useState } from "react";
+import { useAuth } from "../components/AuthProvider.jsx";
+import MoodOverview from "../components/MoodOverview.jsx";
 import PageHeader from "../components/PageHeader.jsx";
-import DashboardCard from "../components/DashboardCard.jsx";
-
-const shortcuts = [
-  { title: "Plan your day", detail: "Capture a small, manageable task.", to: "/tasks", label: "Open tasks" },
-  { title: "Take a mindful pause", detail: "Make a little room to reset.", to: "/focus", label: "Start a pause" },
-  { title: "Check in with yourself", detail: "Notice how you are feeling today.", to: "/mood", label: "Track your mood" },
-];
+import QuickActions from "../components/QuickActions.jsx";
+import SummaryCard from "../components/SummaryCard.jsx";
+import TaskOverview from "../components/TaskOverview.jsx";
+import WeeklyActivityChart from "../components/WeeklyActivityChart.jsx";
+import WelcomeSection from "../components/WelcomeSection.jsx";
+import { getDashboard, updateTaskCompletion } from "../services/api.js";
 
 export default function Dashboard() {
-  return (
-    <>
-      <PageHeader title="A calmer day starts here" description="Welcome to your personal space for focus, reflection, and steady progress." />
-      <section className="welcome-card">
-        <div>
-          <p className="eyebrow">A GENTLE REMINDER</p>
-          <h2>You don’t have to do it all at once.</h2>
-          <p>Choose one small thing that feels right for you today.</p>
-        </div>
-        <span className="welcome-symbol" aria-hidden="true">✦</span>
-      </section>
-      <section className="section">
-        <h2 className="section-title">Make space for what matters</h2>
-        <div className="card-grid">
-          {shortcuts.map((item) => (
-            <DashboardCard
-              key={item.title}
-              title={item.title}
-              detail={item.detail}
-              to={item.to}
-              label={item.label}
-            />
-          ))}
-        </div>
-      </section>
-    </>
+  const { refreshUser } = useAuth();
+  const [dashboard, setDashboard] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [taskError, setTaskError] = useState("");
+  const [updatingTaskId, setUpdatingTaskId] = useState(null);
+
+  const loadDashboard = useCallback(
+    async (silent = false) => {
+      if (!silent) setLoading(true);
+      setError("");
+      try {
+        setDashboard(await getDashboard());
+      } catch (requestError) {
+        if (requestError.status === 401) {
+          await refreshUser();
+          return;
+        }
+        setError(requestError.message);
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [refreshUser],
   );
+
+  useEffect(() => {
+    loadDashboard();
+  }, [loadDashboard]);
+
+  const handleTaskToggle = async (task) => {
+    setTaskError("");
+    setUpdatingTaskId(task.id);
+    try {
+      await updateTaskCompletion(task.id, !task.completed);
+      await loadDashboard(true);
+    } catch (requestError) {
+      if (requestError.status === 401) {
+        await refreshUser();
+      } else {
+        setTaskError(requestError.message);
+      }
+    } finally {
+      setUpdatingTaskId(null);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="dashboard-loading" role="status" aria-live="polite">
+        Loading your dashboard…
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <section className="dashboard-error card" role="alert">
+        <h1>We couldn’t load your dashboard</h1>
+        <p>{error}</p>
+        <button type="button" onClick={() => loadDashboard()}>
+          Try again
+        </button>
+      </section>
+    );
+  }
+
+  if (!dashboard) return null;
+
+  const { tasks, mood, focus, weekly_progress: weeklyProgress } = dashboard;
+  const taskSummary = [
+    `${tasks.completed} completed`,
+    `${tasks.pending} pending`,
+    tasks.untracked ? `${tasks.untracked} without a recorded status` : null,
+  ].filter(Boolean).join(" · ");
+  const weeklySummary =
+    `${weeklyProgress.completed} completed of ${weeklyProgress.tracked} tracked ` +
+    `tasks created this week`;
+  return (
+    <div className="dashboard-page">
+      <PageHeader eyebrow="YOUR OVERVIEW" title="Dashboard" />
+      <WelcomeSection name={dashboard.student.name} />
+
+      <section className="dashboard-summary" aria-label="Wellbeing and productivity summary">
+        <SummaryCard
+          label="Total tasks"
+          value={tasks.total}
+          detail={taskSummary}
+          to="/tasks"
+          linkLabel="View tasks"
+        />
+        <SummaryCard
+          label="Focus time today"
+          value={focus.available ? `${focus.today_minutes} min` : "Not tracked"}
+          detail={
+            focus.available
+              ? "Time recorded in focus sessions"
+              : "Focus session tracking isn’t available yet."
+          }
+          to="/focus"
+          linkLabel="Open focus mode"
+        />
+        <SummaryCard
+          label="Current mood"
+          value={mood.latest?.mood || "No check-ins"}
+          detail={
+            mood.latest
+              ? `Last recorded ${formatTimestamp(mood.latest.created_at)}`
+              : "A check-in can help you pause and reflect."
+          }
+          to="/mood"
+          linkLabel={mood.latest ? "View mood tracker" : "Record your mood"}
+        />
+        <SummaryCard
+          label="Weekly progress"
+          value={`${weeklyProgress.percentage}%`}
+          detail={
+            weeklyProgress.untracked
+              ? `${weeklySummary} · ${weeklyProgress.untracked} without status`
+              : weeklySummary
+          }
+          to="/progress"
+          linkLabel="View progress"
+        />
+      </section>
+
+      <div className="dashboard-content-grid">
+        <TaskOverview
+          tasks={tasks.today}
+          error={taskError}
+          updatingTaskId={updatingTaskId}
+          onToggle={handleTaskToggle}
+        />
+        <MoodOverview mood={mood} />
+        <WeeklyActivityChart activity={weeklyProgress.daily_activity} />
+      </div>
+
+      <QuickActions />
+    </div>
+  );
+}
+
+function formatTimestamp(timestamp) {
+  const value = timestamp.endsWith("Z") ? timestamp : `${timestamp}Z`;
+  return new Date(value).toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
 }

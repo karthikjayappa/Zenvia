@@ -1,8 +1,7 @@
-from flask import Blueprint, g, jsonify
+from flask import Blueprint, g, jsonify, request, session
 
 from auth import login_required
-from services.mood_service import list_moods
-from services.task_service import list_tasks
+from services.dashboard_service import get_dashboard
 
 dashboard_bp = Blueprint("dashboard", __name__)
 
@@ -15,9 +14,9 @@ def health():
 @dashboard_bp.get("/api/dashboard")
 @login_required
 def dashboard():
-    return jsonify(
-        {
-            "task_count": len(list_tasks(g.user_id)),
-            "mood_checkin_count": len(list_moods(g.user_id)),
-        }
-    )
+    timezone_name = request.headers.get("X-Timezone", "UTC")
+    data = get_dashboard(g.user_id, timezone_name)
+    if data is None:
+        session.clear()
+        return jsonify({"error": "Authentication is required."}), 401
+    return jsonify(data)

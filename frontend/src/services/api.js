@@ -50,6 +50,10 @@ async function request(path, options = {}) {
 }
 
 export const getCurrentUser = () => request("/auth/me");
+export const getDashboard = () => {
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  return request("/dashboard", { headers: { "X-Timezone": timezone } });
+};
 export const login = (email, password) =>
   request("/auth/login", {
     method: "POST",
@@ -63,8 +67,27 @@ export const register = (name, email, password) =>
 export const logout = () => request("/auth/logout", { method: "POST" });
 
 export const getTasks = () => request("/tasks");
-export const createTask = (title) =>
-  request("/tasks", { method: "POST", body: JSON.stringify({ title }) });
+export const getTask = (taskId) => request(`/tasks/${taskId}`);
+export const createTask = (
+  title,
+  { description = "", dueDate = null, priority = "medium" } = {},
+) =>
+  request("/tasks", {
+    method: "POST",
+    body: JSON.stringify({ title, description, due_date: dueDate, priority }),
+  });
+export const updateTask = (taskId, task) =>
+  request(`/tasks/${taskId}`, {
+    method: "PUT",
+    body: JSON.stringify(task),
+  });
+export const deleteTask = (taskId) =>
+  request(`/tasks/${taskId}`, { method: "DELETE" });
+export const updateTaskCompletion = (taskId, completed) =>
+  request(`/tasks/${taskId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ completed }),
+  });
 export const getMoods = () => request("/moods");
 export const createMood = (mood, note = "") =>
   request("/moods", { method: "POST", body: JSON.stringify({ mood, note }) });

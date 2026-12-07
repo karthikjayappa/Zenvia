@@ -40,13 +40,43 @@ def init_db():
             );
             """
         )
-        for table in ("tasks", "moods"):
+        migrations = {
+            "tasks": {
+                "user_id": "INTEGER REFERENCES users(id) ON DELETE CASCADE",
+                "description": "TEXT NOT NULL DEFAULT '' CHECK(length(description) <= 2000)",
+                "due_date": "TEXT",
+                "priority": (
+                    "TEXT CHECK(priority IS NULL OR priority IN ('low', 'medium', 'high'))"
+                ),
+                "completed": (
+                    "INTEGER CHECK(completed IS NULL OR completed IN (0, 1))"
+                ),
+                "completed_at": "TEXT",
+                "updated_at": "TEXT",
+            },
+            "moods": {
+                "user_id": "INTEGER REFERENCES users(id) ON DELETE CASCADE",
+            },
+        }
+        for table, columns_to_add in migrations.items():
             columns = {
                 row["name"]
                 for row in connection.execute(f"PRAGMA table_info({table})")
             }
-            if "user_id" not in columns:
-                connection.execute(
-                    f"ALTER TABLE {table} ADD COLUMN user_id INTEGER "
-                    "REFERENCES users(id) ON DELETE CASCADE"
-                )
+            for name, definition in columns_to_add.items():
+                if name not in columns:
+                    connection.execute(
+                        f"ALTER TABLE {table} ADD COLUMN {name} {definition}"
+                    )
+
+        connection.execute(
+            "UPDATE tasks SET updated_at = created_at WHERE updated_at IS NULL"
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_tasks_user_due_date "
+            "ON tasks(user_id, due_date)"
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_tasks_user_completed_at "
+            "ON tasks(user_id, completed_at)"
+        )

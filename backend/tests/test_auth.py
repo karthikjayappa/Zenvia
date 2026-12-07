@@ -142,14 +142,23 @@ class AuthenticationTests(unittest.TestCase):
         self.assertEqual(self.client.get("/api/moods").json["moods"], [])
 
         with database.get_connection() as connection:
-            rows = connection.execute("SELECT title, user_id FROM tasks ORDER BY id").fetchall()
+            rows = connection.execute(
+                "SELECT title, user_id, priority, completed, description, "
+                "created_at, updated_at FROM tasks ORDER BY id"
+            ).fetchall()
             mood_rows = connection.execute(
                 "SELECT note, user_id FROM moods ORDER BY id"
             ).fetchall()
             foreign_keys_enabled = connection.execute("PRAGMA foreign_keys").fetchone()[0]
         self.assertEqual(rows[0]["title"], "Legacy task")
         self.assertIsNone(rows[0]["user_id"])
+        self.assertIsNone(rows[0]["priority"])
+        self.assertIsNone(rows[0]["completed"])
+        self.assertEqual(rows[0]["description"], "")
+        self.assertEqual(rows[0]["updated_at"], rows[0]["created_at"])
         self.assertEqual(rows[1]["title"], "My task")
+        self.assertEqual(rows[1]["description"], "")
+        self.assertIsNotNone(rows[1]["updated_at"])
         self.assertEqual(mood_rows[0]["note"], "Legacy note")
         self.assertIsNone(mood_rows[0]["user_id"])
         self.assertEqual(mood_rows[1]["note"], "Doing well")

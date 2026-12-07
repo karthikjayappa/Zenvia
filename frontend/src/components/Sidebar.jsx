@@ -1,13 +1,14 @@
 import { NavLink } from "react-router-dom";
+import LogoutButton from "./LogoutButton.jsx";
 
 const links = [
   ["Dashboard", "/"],
   ["Tasks", "/tasks"],
-  ["Focus", "/focus"],
+  ["Focus Mode", "/focus"],
   ["Mood tracker", "/mood"],
   ["Chatbot", "/chatbot"],
-  ["Progress", "/progress"],
   ["Accessibility", "/accessibility"],
+  ["Progress", "/progress"],
 ];
 
 export default function Sidebar() {
@@ -30,7 +31,10 @@ export default function Sidebar() {
           </NavLink>
         ))}
       </nav>
-      <p className="sidebar-note">Small steps count. Take today at your own pace.</p>
+      <div className="sidebar-footer">
+        <p className="sidebar-note">Small steps count. Take today at your own pace.</p>
+        <LogoutButton className="sidebar-logout" />
+      </div>
     </aside>
   );
 }
