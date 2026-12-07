@@ -31,6 +31,12 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 .main-content { min-height: 100vh; margin-left: 248px; }
 .topbar { height: 66px; padding: 0 5.5%; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--line); background: rgba(255,255,255,.65); color: var(--muted); font-size: 13px; }
 .text-link { font-weight: 600; text-decoration: none; }
+.account-actions { display: flex; align-items: center; gap: 14px; }
+.account-name { color: #52635a; font-weight: 600; }
+.logout-button { padding: 8px 12px; font-size: 13px; }
+.logout-error { margin: 8px 5.5% 0; }
+.success-message { color: var(--green-dark); font-size: 14px; }
+.auth-loading { margin: 0; padding: 24px; color: var(--muted); text-align: center; }
 .app-footer { margin-top: 40px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
 .page-content { max-width: 1050px; margin: 0 auto; padding: 50px 5.5% 80px; }
 .page-header { margin-bottom: 30px; }

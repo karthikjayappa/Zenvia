@@ -16,6 +16,7 @@ cd backend
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+export FLASK_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_hex(32))')"
 python app.py
 ```
 
@@ -30,11 +31,27 @@ npm run dev
 Open the local URL printed by Vite. Its development server proxies `/api` requests to Flask at `http://127.0.0.1:5000`.
 
 The SQLite database is initialized automatically at `backend/zenvia.db`.
+On first startup, the app safely creates the users table and adds nullable
+`user_id` foreign keys to existing task and mood tables. Existing records stay
+intact and unassigned; they are not visible to newly registered accounts.
+Set a stable `FLASK_SECRET_KEY` in the environment for development sessions to
+survive restarts. In production, also set `SESSION_COOKIE_SECURE=true` and
+`FRONTEND_ORIGINS` to the exact trusted frontend origin(s). For a frontend hosted
+on a different site, set `SESSION_COOKIE_SAMESITE=None` as well; this setting
+requires secure cookies. Enable Flask's development server only with
+`FLASK_DEBUG=true` while developing.
+
+Run backend workflow tests from `backend/`:
+
+```bash
+.venv/bin/python -m unittest discover -s tests
+```
 
 ## Included
 
 - Responsive React app with routes for dashboard, tasks, focus, mood tracking, chatbot, accessibility, progress, login, and registration.
-- SQLite-backed create/list APIs for tasks and mood check-ins, plus an API health endpoint.
-- API endpoints include `/api/tasks`, `/api/moods`, `/api/dashboard`, `/api/focus`, and `/api/progress`.
-- Login, registration, and chatbot screens are starter UI only; authentication and AI/chat features are not connected.
+- Session-based student registration, login, logout, and current-user APIs.
+- Cookie-authenticated, CSRF-protected task, mood, dashboard, focus, chatbot, and progress APIs.
+- API endpoints include `GET /api/health`, `GET /api/auth/csrf`, `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `/api/tasks`, `/api/moods`, `/api/dashboard`, `/api/focus`, `/api/chatbot`, and `/api/progress`.
+- The chatbot remains a placeholder; it does not connect to an AI service.
 - `frontend/src/components/` contains the shared navbar, sidebar, dashboard card, and footer. Shared styles are in `frontend/src/styles/`.

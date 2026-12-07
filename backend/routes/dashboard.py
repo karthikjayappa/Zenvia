@@ -1,5 +1,6 @@
-from flask import Blueprint, jsonify
+from flask import Blueprint, g, jsonify
 
+from auth import login_required
 from services.mood_service import list_moods
 from services.task_service import list_tasks
 
@@ -12,5 +13,11 @@ def health():
 
 
 @dashboard_bp.get("/api/dashboard")
+@login_required
 def dashboard():
-    return jsonify({"task_count": len(list_tasks()), "mood_checkin_count": len(list_moods())})
+    return jsonify(
+        {
+            "task_count": len(list_tasks(g.user_id)),
+            "mood_checkin_count": len(list_moods(g.user_id)),
+        }
+    )
