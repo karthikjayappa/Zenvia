@@ -7,7 +7,7 @@ const links = [
   ["Focus Mode", "/focus"],
   ["Mood tracker", "/mood"],
   ["Chatbot", "/chatbot"],
-  ["Accessibility", "/accessibility"],
+  ["Study Reader", "/study-reader"],
   ["Progress", "/progress"],
 ];
 

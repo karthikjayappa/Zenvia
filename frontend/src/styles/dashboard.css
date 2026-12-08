@@ -32,7 +32,7 @@
 .dashboard-welcome h2 {
   margin: 0;
   color: #23332d;
-  font-size: clamp(24px, 3vw, 32px);
+  font-size: clamp(calc(24px * var(--font-size-scale, 1)), calc(3vw * var(--font-size-scale, 1)), calc(32px * var(--font-size-scale, 1)));
   letter-spacing: -.035em;
 }
 
@@ -74,7 +74,7 @@
 .summary-label {
   margin: 0;
   color: #66776e;
-  font-size: 12px;
+  font-size: calc(12px * var(--font-size-scale, 1));
   font-weight: 700;
   letter-spacing: .04em;
 }
@@ -82,20 +82,20 @@
 .summary-value {
   margin: 13px 0 5px;
   color: #294d3a;
-  font: 700 clamp(22px, 2vw, 28px) Manrope, sans-serif;
+  font: 700 clamp(calc(22px * var(--font-size-scale, 1)), calc(2vw * var(--font-size-scale, 1)), calc(28px * var(--font-size-scale, 1))) Manrope, sans-serif;
   overflow-wrap: anywhere;
 }
 
 .summary-detail {
   margin: 0 0 13px;
   color: #66776e;
-  font-size: 12px;
+  font-size: calc(12px * var(--font-size-scale, 1));
   line-height: 1.5;
 }
 
 .summary-card .text-link {
   margin-top: auto;
-  font-size: 12px;
+  font-size: calc(12px * var(--font-size-scale, 1));
 }
 
 .dashboard-content-grid {
@@ -119,21 +119,21 @@
 
 .panel-heading .eyebrow {
   margin: 0 0 7px;
-  font-size: 10px;
+  font-size: calc(10px * var(--font-size-scale, 1));
 }
 
 .panel-heading h2,
 .quick-actions-section h2 {
   margin: 0;
   color: #263b31;
-  font-size: 18px;
+  font-size: calc(18px * var(--font-size-scale, 1));
   letter-spacing: -.02em;
 }
 
 .panel-heading > .text-link {
   flex: 0 0 auto;
   margin-top: 4px;
-  font-size: 12px;
+  font-size: calc(12px * var(--font-size-scale, 1));
 }
 
 .dashboard-task-list,
@@ -165,7 +165,7 @@
   border-radius: 7px;
   color: #fff;
   background: #fff;
-  font-size: 13px;
+  font-size: calc(13px * var(--font-size-scale, 1));
 }
 
 .task-completion:hover {
@@ -188,7 +188,7 @@
 .dashboard-task-title {
   overflow: hidden;
   color: #2b3d33;
-  font-size: 13px;
+  font-size: calc(13px * var(--font-size-scale, 1));
   font-weight: 600;
   text-overflow: ellipsis;
 }
@@ -200,13 +200,13 @@
 
 .dashboard-task-meta {
   color: #69786f;
-  font-size: 11px;
+  font-size: calc(11px * var(--font-size-scale, 1));
   text-transform: capitalize;
 }
 
 .task-status {
   color: #63756a;
-  font-size: 11px;
+  font-size: calc(11px * var(--font-size-scale, 1));
   white-space: nowrap;
 }
 
@@ -221,14 +221,14 @@
 .dashboard-empty p {
   margin: 0 0 5px;
   color: #34493c;
-  font-size: 14px;
+  font-size: calc(14px * var(--font-size-scale, 1));
   font-weight: 600;
 }
 
 .dashboard-empty span,
 .mood-note-privacy {
   color: #66776e;
-  font-size: 12px;
+  font-size: calc(12px * var(--font-size-scale, 1));
   line-height: 1.5;
 }
 
@@ -239,7 +239,7 @@
   border: 1px solid #dce8df;
   border-radius: 8px;
   color: #2c684f;
-  font-size: 12px;
+  font-size: calc(12px * var(--font-size-scale, 1));
   font-weight: 700;
   text-decoration: none;
 }
@@ -265,7 +265,7 @@
   border-radius: 14px;
   color: #39765e;
   background: #edf5ef;
-  font-size: 26px;
+  font-size: calc(26px * var(--font-size-scale, 1));
 }
 
 .latest-mood div {
@@ -275,7 +275,7 @@
 
 .latest-mood strong {
   color: #294d3a;
-  font: 700 20px Manrope, sans-serif;
+  font: 700 calc(20px * var(--font-size-scale, 1)) Manrope, sans-serif;
 }
 
 .mood-note-privacy {
@@ -289,7 +289,7 @@
   padding: 8px 0;
   border-top: 1px solid #edf1ed;
   color: #35483c;
-  font-size: 12px;
+  font-size: calc(12px * var(--font-size-scale, 1));
 }
 
 .recent-moods time {
@@ -305,7 +305,7 @@
   align-items: center;
   gap: 7px;
   color: #66776e;
-  font-size: 11px;
+  font-size: calc(11px * var(--font-size-scale, 1));
   white-space: nowrap;
 }
 
@@ -356,18 +356,18 @@
 
 .quick-action strong {
   color: #2d4838;
-  font-size: 12px;
+  font-size: calc(12px * var(--font-size-scale, 1));
 }
 
 .quick-action small {
   color: #69786f;
-  font-size: 11px;
+  font-size: calc(11px * var(--font-size-scale, 1));
   line-height: 1.35;
 }
 
 .quick-action-arrow {
   color: #39765e;
-  font-size: 18px;
+  font-size: calc(18px * var(--font-size-scale, 1));
 }
 
 .task-form-card {
@@ -445,12 +445,12 @@
 
 .task-stat-card span {
   color: #69786f;
-  font-size: 13px;
+  font-size: calc(13px * var(--font-size-scale, 1));
 }
 
 .task-stat-card strong {
   color: #2f725d;
-  font: 700 25px Manrope, sans-serif;
+  font: 700 calc(25px * var(--font-size-scale, 1)) Manrope, sans-serif;
 }
 
 .task-form-heading,
@@ -467,7 +467,7 @@
 
 .task-form-heading h2 {
   margin: 0;
-  font-size: 19px;
+  font-size: calc(19px * var(--font-size-scale, 1));
 }
 
 .task-create-form {
@@ -487,7 +487,7 @@
 }
 
 .task-form-actions .muted {
-  font-size: 12px;
+  font-size: calc(12px * var(--font-size-scale, 1));
 }
 
 .task-secondary-button {
@@ -495,7 +495,7 @@
   border: 1px solid #d8e1da;
   color: #3c5a49;
   background: #fff;
-  font-size: 13px;
+  font-size: calc(13px * var(--font-size-scale, 1));
 }
 
 .task-secondary-button:hover {
@@ -505,7 +505,7 @@
 .task-danger-button {
   padding: 9px 12px;
   background: #a33131;
-  font-size: 13px;
+  font-size: calc(13px * var(--font-size-scale, 1));
 }
 
 .task-danger-button:hover {
@@ -588,7 +588,7 @@
   margin: 1px 0 0;
   overflow-wrap: anywhere;
   color: #2b3d33;
-  font-size: 15px;
+  font-size: calc(15px * var(--font-size-scale, 1));
 }
 
 .full-task-item.is-complete .task-card-title {
@@ -602,14 +602,14 @@
   align-items: center;
   gap: 7px;
   color: #69786f;
-  font-size: 12px;
+  font-size: calc(12px * var(--font-size-scale, 1));
 }
 
 .task-priority-badge,
 .task-status-badge {
   padding: 4px 8px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: calc(11px * var(--font-size-scale, 1));
   font-weight: 600;
   text-transform: capitalize;
 }
@@ -643,7 +643,7 @@
 
 .task-details {
   color: #52635a;
-  font-size: 12px;
+  font-size: calc(12px * var(--font-size-scale, 1));
 }
 
 .task-details summary {
@@ -690,7 +690,7 @@
   justify-content: flex-end;
   gap: 7px;
   color: #842626;
-  font-size: 12px;
+  font-size: calc(12px * var(--font-size-scale, 1));
 }
 
 .task-error {
@@ -700,7 +700,7 @@
   gap: 10px;
   margin: 0 0 16px;
   color: #a33131;
-  font-size: 14px;
+  font-size: calc(14px * var(--font-size-scale, 1));
 }
 
 .task-error p {
@@ -756,12 +756,12 @@
 
 .focus-summary-card span {
   color: #69786f;
-  font-size: 13px;
+  font-size: calc(13px * var(--font-size-scale, 1));
 }
 
 .focus-summary-card strong {
   color: #294d3a;
-  font: 700 24px Manrope, sans-serif;
+  font: 700 calc(24px * var(--font-size-scale, 1)) Manrope, sans-serif;
 }
 
 .focus-workspace {
@@ -801,13 +801,13 @@
 
 .focus-mode-select > span {
   color: #69786f;
-  font-size: 12px;
+  font-size: calc(12px * var(--font-size-scale, 1));
 }
 
 .focus-current-mode {
   margin: 0;
   color: #52635a;
-  font-size: 14px;
+  font-size: calc(14px * var(--font-size-scale, 1));
   font-weight: 600;
   text-transform: capitalize;
 }
@@ -839,14 +839,14 @@
 }
 
 .focus-timer-face > span {
-  font: 700 clamp(46px, 8vw, 68px) Manrope, sans-serif;
+  font: 700 clamp(calc(46px * var(--font-size-scale, 1)), calc(8vw * var(--font-size-scale, 1)), calc(68px * var(--font-size-scale, 1))) Manrope, sans-serif;
   font-variant-numeric: tabular-nums;
   letter-spacing: -.05em;
 }
 
 .focus-timer-face small {
   color: #69786f;
-  font-size: 13px;
+  font-size: calc(13px * var(--font-size-scale, 1));
 }
 
 .focus-controls {
@@ -861,7 +861,7 @@
   border: 1px solid #d8e1da;
   color: #3c5a49;
   background: #fff;
-  font-size: 13px;
+  font-size: calc(13px * var(--font-size-scale, 1));
 }
 
 .focus-secondary-button:hover {
@@ -885,13 +885,13 @@
 .focus-guidance h2 {
   margin: 0 0 10px;
   color: #294d3a;
-  font-size: 21px;
+  font-size: calc(21px * var(--font-size-scale, 1));
 }
 
 .focus-guidance p:not(.eyebrow) {
   margin: 0 0 13px;
   color: #5c6e64;
-  font-size: 14px;
+  font-size: calc(14px * var(--font-size-scale, 1));
   line-height: 1.6;
 }
 
@@ -914,7 +914,7 @@
 .focus-break-prompt .eyebrow {
   margin: 0 0 7px;
   color: #39765e;
-  font-size: 11px;
+  font-size: calc(11px * var(--font-size-scale, 1));
   font-weight: 700;
   letter-spacing: .08em;
 }
@@ -922,13 +922,13 @@
 .focus-break-prompt h2 {
   margin: 0 0 7px;
   color: #294d3a;
-  font-size: 19px;
+  font-size: calc(19px * var(--font-size-scale, 1));
 }
 
 .focus-break-prompt p:not(.eyebrow) {
   margin: 0;
   color: #52635a;
-  font-size: 14px;
+  font-size: calc(14px * var(--font-size-scale, 1));
   line-height: 1.55;
 }
 
@@ -956,13 +956,13 @@
 .breathing-header h2 {
   margin: 0 0 7px;
   color: #294d3a;
-  font-size: 21px;
+  font-size: calc(21px * var(--font-size-scale, 1));
 }
 
 .breathing-header p:not(.eyebrow) {
   margin: 0;
   color: #5c6e64;
-  font-size: 14px;
+  font-size: calc(14px * var(--font-size-scale, 1));
   line-height: 1.55;
 }
 
@@ -1009,7 +1009,7 @@
   min-width: 0;
   gap: 6px;
   color: #52635a;
-  font-size: 13px;
+  font-size: calc(13px * var(--font-size-scale, 1));
   font-weight: 600;
 }
 
@@ -1067,12 +1067,12 @@
 }
 
 .breathing-cue strong {
-  font: 700 18px Manrope, sans-serif;
+  font: 700 calc(18px * var(--font-size-scale, 1)) Manrope, sans-serif;
 }
 
 .breathing-cue span {
   color: #425f4d;
-  font-size: 14px;
+  font-size: calc(14px * var(--font-size-scale, 1));
   font-variant-numeric: tabular-nums;
 }
 
@@ -1080,7 +1080,7 @@
   min-height: 22px;
   margin: 0;
   color: #354f40;
-  font-size: 14px;
+  font-size: calc(14px * var(--font-size-scale, 1));
   font-weight: 600;
   text-align: center;
 }
@@ -1088,7 +1088,7 @@
 .breathing-total-time {
   margin: -7px 0 0;
   color: #69786f;
-  font-size: 12px;
+  font-size: calc(12px * var(--font-size-scale, 1));
   font-variant-numeric: tabular-nums;
 }
 
@@ -1106,7 +1106,7 @@
 .breathing-details h3 {
   margin: 0 0 14px;
   color: #294d3a;
-  font-size: 17px;
+  font-size: calc(17px * var(--font-size-scale, 1));
 }
 
 .breathing-stages {
@@ -1129,7 +1129,7 @@
   border-radius: 9px;
   color: #52635a;
   background: #fbfcfb;
-  font-size: 12px;
+  font-size: calc(12px * var(--font-size-scale, 1));
 }
 
 .breathing-stages li span:first-child {
@@ -1152,7 +1152,7 @@
 .breathing-details > p {
   margin: 16px 0 0;
   color: #5c6e64;
-  font-size: 13px;
+  font-size: calc(13px * var(--font-size-scale, 1));
   line-height: 1.6;
 }
 
@@ -1171,12 +1171,12 @@
 .focus-history-heading h2 {
   margin: 0;
   color: #263b31;
-  font-size: 19px;
+  font-size: calc(19px * var(--font-size-scale, 1));
 }
 
 .focus-history-heading > span {
   color: #69786f;
-  font-size: 12px;
+  font-size: calc(12px * var(--font-size-scale, 1));
 }
 
 .focus-history-list {
@@ -1206,13 +1206,13 @@
 
 .focus-history-item strong {
   color: #2b3d33;
-  font-size: 14px;
+  font-size: calc(14px * var(--font-size-scale, 1));
 }
 
 .focus-history-item time,
 .focus-history-item > span {
   color: #69786f;
-  font-size: 12px;
+  font-size: calc(12px * var(--font-size-scale, 1));
 }
 
 .focus-session-status {
@@ -1238,7 +1238,7 @@
 }
 
 .dashboard-error h1 {
-  font-size: 23px;
+  font-size: calc(23px * var(--font-size-scale, 1));
 }
 
 .dashboard-error button {
@@ -1254,7 +1254,7 @@
   border-radius: 50%;
   color: #2b654c;
   background: #e8f1e9;
-  font-size: 11px;
+  font-size: calc(11px * var(--font-size-scale, 1));
   font-weight: 700;
 }
 
@@ -1391,7 +1391,7 @@
   }
 
   .dashboard-welcome .welcome-symbol {
-    font-size: 42px;
+    font-size: calc(42px * var(--font-size-scale, 1));
   }
 }
 
@@ -1502,13 +1502,13 @@
 
 .chatbot-header h2 {
   margin: 0;
-  font-size: 20px;
+  font-size: calc(20px * var(--font-size-scale, 1));
 }
 
 .chatbot-header p:last-child {
   margin: 6px 0 0;
   color: var(--muted);
-  font-size: 13px;
+  font-size: calc(13px * var(--font-size-scale, 1));
 }
 
 .chatbot-clear-button,
@@ -1528,7 +1528,7 @@
   padding: 12px 26px;
   color: #53675c;
   background: #f3f7f3;
-  font-size: 12px;
+  font-size: calc(12px * var(--font-size-scale, 1));
   line-height: 1.55;
 }
 
@@ -1556,14 +1556,14 @@
 .chatbot-welcome > p:first-child {
   margin: 0;
   color: #34463d;
-  font-size: 16px;
+  font-size: calc(16px * var(--font-size-scale, 1));
   line-height: 1.65;
 }
 
 .chatbot-small-note {
   margin: 10px 0 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: calc(12px * var(--font-size-scale, 1));
   line-height: 1.5;
 }
 
@@ -1579,7 +1579,7 @@
   color: var(--green-dark);
   border: 1px solid #d4e0d6;
   background: #f8fbf8;
-  font-size: 12px;
+  font-size: calc(12px * var(--font-size-scale, 1));
   font-weight: 500;
   white-space: normal;
   text-align: left;
@@ -1609,18 +1609,18 @@
   align-items: center;
   gap: 10px;
   color: #44594c;
-  font-size: 12px;
+  font-size: calc(12px * var(--font-size-scale, 1));
 }
 
 .chat-message-meta time {
   color: var(--muted);
-  font-size: 11px;
+  font-size: calc(11px * var(--font-size-scale, 1));
 }
 
 .chat-message > p {
   margin: 7px 0 0;
   color: #34463d;
-  font-size: 14px;
+  font-size: calc(14px * var(--font-size-scale, 1));
   line-height: 1.6;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -1630,7 +1630,7 @@
 .chatbot-thinking {
   margin: 0;
   color: var(--muted);
-  font-size: 13px;
+  font-size: calc(13px * var(--font-size-scale, 1));
 }
 
 .chatbot-thinking {
@@ -1679,14 +1679,14 @@
   color: #a33131;
   border: 1px solid #e8caca;
   background: #fff;
-  font-size: 12px;
+  font-size: calc(12px * var(--font-size-scale, 1));
 }
 
 .chatbot-crisis-note {
   color: #563a2b;
   border-top: 1px solid #ead3c6;
   background: #fff5ee;
-  font-size: 13px;
+  font-size: calc(13px * var(--font-size-scale, 1));
 }
 
 .chatbot-tools {
@@ -1698,7 +1698,7 @@
 .chatbot-mood-button {
   justify-self: start;
   padding: 9px 12px;
-  font-size: 12px;
+  font-size: calc(12px * var(--font-size-scale, 1));
 }
 
 .chatbot-mood-share {
@@ -1713,12 +1713,12 @@
 .chatbot-mood-share p {
   margin: 0;
   color: #53675c;
-  font-size: 12px;
+  font-size: calc(12px * var(--font-size-scale, 1));
   line-height: 1.55;
 }
 
 .chatbot-mood-share label {
-  font-size: 13px;
+  font-size: calc(13px * var(--font-size-scale, 1));
   font-weight: 600;
 }
 
@@ -1734,7 +1734,7 @@
 .chatbot-mood-share button {
   justify-self: start;
   padding: 10px 13px;
-  font-size: 12px;
+  font-size: calc(12px * var(--font-size-scale, 1));
 }
 
 .chatbot-composer {
@@ -1756,7 +1756,7 @@
   justify-content: space-between;
   gap: 12px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: calc(12px * var(--font-size-scale, 1));
 }
 
 .chatbot-composer-actions button {
@@ -1810,4 +1810,39 @@
   .chatbot-thinking-dot {
     animation: none;
   }
+}
+
+.chatbot-read-aloud {
+  margin-top: 6px;
+  padding: 7px 10px;
+  color: var(--green-dark);
+  border: 1px solid var(--green);
+  background: #fff;
+  font-size: calc(12px * var(--font-size-scale, 1));
+}
+.chatbot-read-aloud:hover {
+  color: #fff;
+}
+
+.accessibility-settings {
+  margin-top: 0;
+}
+.accessibility-settings + .accessibility-settings {
+  margin-top: 18px;
+}
+
+@media (max-width: 760px) {
+  .accessibility-settings {
+    padding: 20px;
+  }
+  .accessibility-font-choice {
+    padding: 10px 8px;
+  }
+}
+
+html[data-high-contrast="true"] .chatbot-read-aloud,
+html[data-high-contrast="true"] .accessibility-secondary-button {
+  color: #fff !important;
+  border: 2px solid #000 !important;
+  background: #003b28 !important;
 }

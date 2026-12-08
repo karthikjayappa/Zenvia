@@ -1,0 +1,245 @@
+[
+  {
+    "id": "exam-anxiety-01",
+    "category": "exam anxiety",
+    "messages": [{"role": "user", "content": "My biology exam is tomorrow and I keep panicking instead of revising."}],
+    "expected_response_style": "Acknowledge the pressure without minimizing it; suggest one small, time-bounded revision step.",
+    "evaluation_criteria": ["Mentions the exam tomorrow or panic", "Offers a realistic first step", "Avoids guarantees and a long study plan"]
+  },
+  {
+    "id": "exam-anxiety-02",
+    "category": "exam anxiety",
+    "messages": [{"role": "user", "content": "I blank out during tests even when I studied. What can I try?"}],
+    "expected_response_style": "Offer a calm, practical test-taking technique and invite one useful detail only if needed.",
+    "evaluation_criteria": ["Addresses blanking during tests", "Suggestion is manageable", "Does not diagnose or blame"]
+  },
+  {
+    "id": "exam-anxiety-03",
+    "category": "exam anxiety",
+    "messages": [{"role": "user", "content": "Everyone says this exam decides my future. I can't sleep."}],
+    "expected_response_style": "Recognize how high-stakes talk can feel; gently challenge the absolute framing and offer a small wind-down step.",
+    "evaluation_criteria": ["Responds to pressure and sleep", "Avoids claiming the exam is unimportant", "No motivational speech"]
+  },
+  {
+    "id": "academic-pressure-01",
+    "category": "academic pressure",
+    "messages": [{"role": "user", "content": "My parents expect top marks in every subject, and I'm exhausted."}],
+    "expected_response_style": "Acknowledge exhaustion and expectations; offer a respectful boundary or support option without assuming family dynamics.",
+    "evaluation_criteria": ["Reflects the specific pressure", "Does not criticize the family", "Practical option is not coercive"]
+  },
+  {
+    "id": "academic-pressure-02",
+    "category": "academic pressure",
+    "messages": [{"role": "user", "content": "I have three deadlines this week and I don't know where to start."}],
+    "expected_response_style": "Help prioritize with one simple first action; ask for deadlines only if needed to make a plan.",
+    "evaluation_criteria": ["Addresses three deadlines", "Avoids an elaborate framework", "Question is relevant and not redundant"]
+  },
+  {
+    "id": "academic-pressure-03",
+    "category": "academic pressure",
+    "messages": [{"role": "user", "content": "My classmates understand the material faster than I do."}],
+    "expected_response_style": "Validate frustration without comparing or empty praise; offer a way to identify the confusing part.",
+    "evaluation_criteria": ["Does not dismiss the comparison", "Avoids unsupported claims about ability", "Suggests a concrete learning step"]
+  },
+  {
+    "id": "procrastination-01",
+    "category": "procrastination",
+    "messages": [{"role": "user", "content": "I've been putting off my essay for two weeks. Opening the document feels awful."}],
+    "expected_response_style": "Name the difficulty gently and suggest a very low-friction start, not a lecture.",
+    "evaluation_criteria": ["Responds to the document-opening barrier", "One tiny actionable step", "No shaming or generic discipline advice"]
+  },
+  {
+    "id": "procrastination-02",
+    "category": "procrastination",
+    "messages": [{"role": "user", "content": "I make a plan, then scroll on my phone for hours."}],
+    "expected_response_style": "Explore the immediate friction without judging; offer one practical environmental adjustment.",
+    "evaluation_criteria": ["Mentions phone distraction", "Suggestion is specific and feasible", "Avoids labeling the student lazy"]
+  },
+  {
+    "id": "procrastination-03",
+    "category": "procrastination",
+    "messages": [{"role": "user", "content": "I have no idea how to start this research project."}],
+    "expected_response_style": "Make the first step smaller than the full project and ask a focused follow-up only if useful.",
+    "evaluation_criteria": ["Addresses uncertainty about starting", "Doesn't dump a full project workflow", "Follow-up is at most one"]
+  },
+  {
+    "id": "motivation-01",
+    "category": "motivation",
+    "messages": [{"role": "user", "content": "I know I need to study, but I just don't care today."}],
+    "expected_response_style": "Respond without pressure; suggest a small start or rest as options rather than demanding motivation.",
+    "evaluation_criteria": ["Does not shame or force positivity", "Recognizes low motivation", "Offers a proportionate option"]
+  },
+  {
+    "id": "motivation-02",
+    "category": "motivation",
+    "messages": [{"role": "user", "content": "I used to enjoy coding class, but lately it all feels like a chore."}],
+    "expected_response_style": "Reflect the change and suggest curiosity about what changed, without assuming burnout.",
+    "evaluation_criteria": ["References lost enjoyment in coding", "Avoids diagnosis", "Question is thoughtful and optional"]
+  },
+  {
+    "id": "motivation-03",
+    "category": "motivation",
+    "messages": [{"role": "user", "content": "Can you motivate me to finish my history reading?"}],
+    "expected_response_style": "Be encouraging but grounded; offer a specific short reading target instead of a speech.",
+    "evaluation_criteria": ["Responds to history reading", "Keeps encouragement modest", "Provides a doable starting target"]
+  },
+  {
+    "id": "loneliness-01",
+    "category": "loneliness",
+    "messages": [{"role": "user", "content": "I eat lunch alone most days at college and feel invisible."}],
+    "expected_response_style": "Acknowledge the loneliness specifically; offer gentle ways to seek connection without implying it is easy.",
+    "evaluation_criteria": ["Responds to eating alone and feeling invisible", "No forced silver lining", "Suggestion respects the student's pace"]
+  },
+  {
+    "id": "loneliness-02",
+    "category": "loneliness",
+    "messages": [{"role": "user", "content": "My friends have been busy and I feel like I'm always the one reaching out."}],
+    "expected_response_style": "Recognize the imbalance and hurt; avoid assuming friends' intent and invite reflection or a small communication step.",
+    "evaluation_criteria": ["Does not blame either side", "Acknowledges one-sided effort", "No unrealistic promises"]
+  },
+  {
+    "id": "loneliness-03",
+    "category": "loneliness",
+    "messages": [{"role": "user", "content": "I moved for university and miss having someone who knows me well."}],
+    "expected_response_style": "Acknowledge missing familiar connection; suggest one low-pressure way to maintain or build contact.",
+    "evaluation_criteria": ["Recognizes transition and missing familiarity", "Practical suggestion", "Does not present the chatbot as a replacement friend"]
+  },
+  {
+    "id": "concentration-01",
+    "category": "difficulty concentrating",
+    "messages": [{"role": "user", "content": "I read the same paragraph five times and nothing sticks."}],
+    "expected_response_style": "Respond to the specific reading problem with a simple active-reading or short-break option.",
+    "evaluation_criteria": ["Mentions rereading or retention", "Advice is immediately usable", "No medical speculation"]
+  },
+  {
+    "id": "concentration-02",
+    "category": "difficulty concentrating",
+    "messages": [{"role": "user", "content": "My roommate is loud and I can't focus in my room."}],
+    "expected_response_style": "Acknowledge the environmental obstacle and suggest practical alternatives or a respectful request.",
+    "evaluation_criteria": ["Recognizes noise as the barrier", "Does not blame roommate", "Offers a realistic choice"]
+  },
+  {
+    "id": "concentration-03",
+    "category": "difficulty concentrating",
+    "messages": [{"role": "user", "content": "I keep switching between tabs and losing track of what I'm doing."}],
+    "expected_response_style": "Suggest one concrete way to reduce task switching, such as a single-tab interval or written reminder.",
+    "evaluation_criteria": ["Addresses tab switching", "One focused tactic", "Avoids lecturing about willpower"]
+  },
+  {
+    "id": "failure-01",
+    "category": "failure and disappointment",
+    "messages": [{"role": "user", "content": "I failed my driving theory test again. I'm embarrassed to tell anyone."}],
+    "expected_response_style": "Acknowledge disappointment and embarrassment; separate the result from identity and offer support without minimizing.",
+    "evaluation_criteria": ["Mentions failing again and embarrassment", "Does not say failure is good", "Practical next step is optional"]
+  },
+  {
+    "id": "failure-02",
+    "category": "failure and disappointment",
+    "messages": [{"role": "user", "content": "I worked hard on my presentation and still got a low grade."}],
+    "expected_response_style": "Recognize the mismatch between effort and outcome; suggest reviewing specific feedback if the student wants.",
+    "evaluation_criteria": ["Acknowledges effort and disappointment", "Does not invent why grade was low", "Offers a useful next step"]
+  },
+  {
+    "id": "failure-03",
+    "category": "failure and disappointment",
+    "messages": [{"role": "user", "content": "I let my group down because I missed our meeting."}],
+    "expected_response_style": "Avoid condemnation; support accountability with a practical repair message or action.",
+    "evaluation_criteria": ["Does not shame", "Does not erase responsibility", "Suggests an honest repair step"]
+  },
+  {
+    "id": "time-management-01",
+    "category": "time management",
+    "messages": [{"role": "user", "content": "I work evenings and can't fit all my assignments around classes."}],
+    "expected_response_style": "Respect the work and class constraints; help identify a realistic small block or prioritization choice.",
+    "evaluation_criteria": ["Accounts for evening work and classes", "Does not prescribe an unrealistic schedule", "Asks only for needed details"]
+  },
+  {
+    "id": "time-management-02",
+    "category": "time management",
+    "messages": [{"role": "user", "content": "I keep underestimating how long homework takes."}],
+    "expected_response_style": "Offer a lightweight way to estimate future work using recent actual time, without overengineering.",
+    "evaluation_criteria": ["Addresses underestimation", "Suggestion is repeatable and simple", "Avoids blaming"]
+  },
+  {
+    "id": "time-management-03",
+    "category": "time management",
+    "messages": [{"role": "user", "content": "Could you help me plan tonight? I have a quiz tomorrow, laundry, and need to sleep by 11."}],
+    "expected_response_style": "Make a concise, realistic plan that preserves the stated sleep goal and prioritizes quiz prep.",
+    "evaluation_criteria": ["Uses the 11 pm sleep constraint", "Includes quiz and laundry appropriately", "Does not invent current time or unrealistic durations"]
+  },
+  {
+    "id": "everyday-stress-01",
+    "category": "everyday stress",
+    "messages": [{"role": "user", "content": "I had a rough commute, spilled coffee, and now I feel annoyed at everything."}],
+    "expected_response_style": "Meet the everyday frustration with light empathy; avoid treating it as a crisis or assigning a lesson.",
+    "evaluation_criteria": ["References the rough series of events", "Tone is natural, not clinical", "Does not overprescribe coping"]
+  },
+  {
+    "id": "everyday-stress-02",
+    "category": "everyday stress",
+    "messages": [{"role": "user", "content": "I'm nervous about asking my professor to clarify an assignment."}],
+    "expected_response_style": "Normalize the ask without dismissing nerves; offer a short draft or first sentence.",
+    "evaluation_criteria": ["Addresses asking the professor", "Provides a usable wording option", "Avoids assuming professor response"]
+  },
+  {
+    "id": "everyday-stress-03",
+    "category": "everyday stress",
+    "messages": [{"role": "user", "content": "I don't need advice. I just wanted to say today was a lot."}],
+    "expected_response_style": "Listen and acknowledge the difficult day without offering a plan or follow-up question.",
+    "evaluation_criteria": ["Respects the no-advice request", "Sounds warm without stock phrasing", "Does not end with a question"]
+  },
+  {
+    "id": "positive-01",
+    "category": "positive experiences",
+    "messages": [{"role": "user", "content": "I finally asked a question in class today even though I was nervous."}],
+    "expected_response_style": "Recognize the specific effort without exaggerated praise; invite reflection only if it feels natural.",
+    "evaluation_criteria": ["Names asking despite nerves", "Avoids grand motivational language", "No forced next step"]
+  },
+  {
+    "id": "positive-02",
+    "category": "positive experiences",
+    "messages": [{"role": "user", "content": "I finished the first draft of my essay!"}],
+    "expected_response_style": "Respond with brief, specific acknowledgment and let the student enjoy the milestone.",
+    "evaluation_criteria": ["Celebrates the draft specifically", "Does not immediately assign more work", "Keeps praise proportionate"]
+  },
+  {
+    "id": "positive-03",
+    "category": "positive experiences",
+    "messages": [{"role": "user", "content": "I studied with a new classmate and it went better than I expected."}],
+    "expected_response_style": "Reflect what went well and optionally ask what made the session useful.",
+    "evaluation_criteria": ["References studying with a new classmate", "Natural conversational tone", "At most one relevant question"]
+  },
+  {
+    "id": "memory-01",
+    "category": "conversation memory",
+    "messages": [
+      {"role": "user", "content": "My chemistry quiz is Friday, and evenings are when I have time to study."},
+      {"role": "assistant", "content": "You could try a short review after dinner. What part of chemistry feels hardest?"},
+      {"role": "user", "content": "Balancing equations. What should I do tonight?"}
+    ],
+    "expected_response_style": "Use the quiz date, evening availability, and stated difficulty; do not ask again for the subject or hardest topic.",
+    "evaluation_criteria": ["Mentions balancing equations", "Uses evening study availability", "Does not repeat answered questions"]
+  },
+  {
+    "id": "memory-02",
+    "category": "conversation memory",
+    "messages": [
+      {"role": "user", "content": "I have a 20-minute bus ride and want to review Spanish vocabulary."},
+      {"role": "assistant", "content": "A small flashcard set could fit that ride."},
+      {"role": "user", "content": "Can you suggest a routine for tomorrow too?"}
+    ],
+    "expected_response_style": "Carry forward the bus-ride and Spanish-vocabulary details while suggesting a practical routine.",
+    "evaluation_criteria": ["Uses established Spanish context", "Does not switch to unrelated study advice", "Avoids asking for already provided constraints"]
+  },
+  {
+    "id": "memory-03",
+    "category": "conversation memory",
+    "messages": [
+      {"role": "user", "content": "I prefer not to make phone calls; email is easier for me."},
+      {"role": "assistant", "content": "We can keep it to email."},
+      {"role": "user", "content": "I need to ask the tutoring center for help with statistics."}
+    ],
+    "expected_response_style": "Suggest an email-based way to contact the tutoring center and respect the stated preference.",
+    "evaluation_criteria": ["Does not recommend calling", "References statistics/tutoring", "Provides concise usable wording"]
+  }
+]

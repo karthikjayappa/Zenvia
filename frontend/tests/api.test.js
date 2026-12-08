@@ -8,6 +8,27 @@ function jsonResponse(body, status = 200) {
   });
 }
 
+function chatbotStreamResponse() {
+  const chunks = [
+    "event: tok",
+    'en\ndata: {"content":"A small "}\n\n',
+    'event: token\ndata: {"content":"next step."}\n\n',
+    'event: complete\ndata: {"reply":"A small next step.","crisis":false,',
+    '"messages":[],"retention_hours":24,"max_messages":12}\n\n',
+  ];
+  const body = new ReadableStream({
+    start(controller) {
+      for (const chunk of chunks) {
+        controller.enqueue(new TextEncoder().encode(chunk));
+      }
+      controller.close();
+    },
+  });
+  return new Response(body, {
+    headers: { "Content-Type": "text/event-stream" },
+  });
+}
+
 test("refreshes a stale CSRF token and retries the mutation once", async () => {
   const originalFetch = globalThis.fetch;
   const requests = [];
@@ -59,11 +80,12 @@ test("chatbot calls use the protected, conversation-scoped API", async () => {
       csrfToken: options.headers?.get("X-CSRF-Token"),
       body: options.body ? JSON.parse(options.body) : undefined,
     });
+
     if (url === "/api/auth/csrf") return jsonResponse({ csrf_token: "chat-token" });
     if (url.startsWith("/api/chatbot/history?") && options.method === "DELETE") {
       return jsonResponse({ deleted: 2 });
     }
-    if (url === "/api/chatbot/message") return jsonResponse({ reply: "A small step." });
+    if (url === "/api/chatbot/message") return chatbotStreamResponse();
     return jsonResponse({ messages: [], retention_hours: 24, max_messages: 12 });
   };
 
@@ -76,8 +98,13 @@ test("chatbot calls use the protected, conversation-scoped API", async () => {
     const conversationId = "a0b1c2d3-e4f5-4678-9012-abcdefabcdef";
 
     await getChatbotHistory(conversationId);
-    await sendChatbotMessage(conversationId, "Help me focus.");
+    const streamedTokens = [];
+    const result = await sendChatbotMessage(conversationId, "Help me focus.", {
+      onToken: (token) => streamedTokens.push(token),
+    });
     await clearChatbotHistory(conversationId);
+    assert.equal(result.reply, "A small next step.");
+    assert.deepEqual(streamedTokens, ["A small ", "next step."]);
 
     assert.deepEqual(
       requests.filter(({ url }) => url.startsWith("/api/chatbot/")).map(
@@ -111,8 +138,106 @@ test("chatbot calls use the protected, conversation-scoped API", async () => {
     );
     assert.deepEqual(
       requests.find(({ url }) => url === "/api/chatbot/message").body,
-      { conversation_id: conversationId, message: "Help me focus." },
+      { conversation_id: conversationId, message: "Help me focus.", stream: true },
     );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("accessibility preferences use the authenticated owner-scoped API", async () => {
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  globalThis.fetch = async (url, options = {}) => {
+    requests.push({
+      url,
+      method: options.method || "GET",
+      credentials: options.credentials,
+      csrfToken: options.headers?.get("X-CSRF-Token"),
+      body: options.body ? JSON.parse(options.body) : undefined,
+    });
+
+    if (url === "/api/auth/csrf") return jsonResponse({ csrf_token: "a11y-token" });
+    if (options.method === "PATCH") {
+      return jsonResponse({
+        preferences: {
+          font_size: "large",
+          high_contrast: true,
+          distraction_free: false,
+          simplified_reading: false,
+        },
+      });
+    }
+    return jsonResponse({
+      preferences: {
+        font_size: "normal",
+        high_contrast: false,
+        distraction_free: false,
+        simplified_reading: false,
+      },
+    });
+  };
+
+  try {
+    const {
+      getAccessibilityPreferences,
+      updateAccessibilityPreferences,
+    } = await import("../src/services/api.js?a11y-api-test");
+    const saved = await getAccessibilityPreferences();
+    const updated = await updateAccessibilityPreferences({
+      font_size: "large",
+      high_contrast: true,
+    });
+
+    assert.equal(saved.preferences.font_size, "normal");
+    assert.equal(updated.preferences.font_size, "large");
+    assert.deepEqual(
+      requests.filter(({ url }) => url === "/api/accessibility/preferences"),
+      [
+        {
+          url: "/api/accessibility/preferences",
+          method: "GET",
+          credentials: "include",
+          csrfToken: null,
+          body: undefined,
+        },
+        {
+          url: "/api/accessibility/preferences",
+          method: "PATCH",
+          credentials: "include",
+          csrfToken: "a11y-token",
+          body: { font_size: "large", high_contrast: true },
+        },
+      ],
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("study PDF uploads use authenticated multipart data with CSRF protection", async () => {
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  globalThis.fetch = async (url, options = {}) => {
+    requests.push({ url, options });
+    if (url === "/api/auth/csrf") return jsonResponse({ csrf_token: "reader-token" });
+    return jsonResponse({
+      document: { id: "document-id", filename: "notes.pdf", total_pages: 2 },
+    });
+  };
+
+  try {
+    const { uploadStudyDocument } = await import("../src/services/api.js?reader-upload-test");
+    const file = new Blob(["%PDF-1.7"], { type: "application/pdf" });
+    const result = await uploadStudyDocument(file);
+    const upload = requests.find(({ url }) => url === "/api/study-reader/documents");
+
+    assert.equal(result.document.id, "document-id");
+    assert.equal(upload.options.method, "POST");
+    assert.equal(upload.options.credentials, "include");
+    assert.equal(upload.options.headers.get("X-CSRF-Token"), "reader-token");
+    assert.equal(upload.options.headers.has("Content-Type"), false);
+    assert.equal(upload.options.body.get("file").type, "application/pdf");
   } finally {
     globalThis.fetch = originalFetch;
   }

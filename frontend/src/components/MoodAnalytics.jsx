@@ -11,10 +11,21 @@ import {
   getMoodOption,
   MOOD_OPTIONS,
 } from "../utils/moodAnalytics.js";
+import { useAccessibility } from "./AccessibilityProvider.jsx";
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip);
 
 export default function MoodAnalytics({ analytics }) {
+  const { preferences } = useAccessibility();
+  const highContrast = preferences.high_contrast;
+  const fontScale = {
+    small: 0.875,
+    normal: 1,
+    large: 1.125,
+    "extra-large": 1.25,
+  }[preferences.font_size];
+  const chartTextColor = highContrast ? "#111111" : "#718078";
+  const chartGridColor = highContrast ? "#777777" : "#edf1ed";
   const chartData = {
     labels: MOOD_OPTIONS.map(({ value }) => value),
     datasets: [
@@ -22,7 +33,11 @@ export default function MoodAnalytics({ analytics }) {
         data: MOOD_OPTIONS.map(
           ({ value }) => analytics.distribution[value],
         ),
-        backgroundColor: MOOD_OPTIONS.map(({ color }) => color),
+        backgroundColor: highContrast
+          ? ["#111111", "#004e98", "#006b3c", "#8a3200", "#6a1b9a"]
+          : MOOD_OPTIONS.map(({ color }) => color),
+        borderColor: highContrast ? "#000000" : "transparent",
+        borderWidth: highContrast ? 2 : 0,
         borderRadius: 6,
         maxBarThickness: 46,
       },
@@ -34,6 +49,11 @@ export default function MoodAnalytics({ analytics }) {
     plugins: {
       legend: { display: false },
       tooltip: {
+        backgroundColor: highContrast ? "#ffffff" : undefined,
+        titleColor: highContrast ? "#111111" : undefined,
+        bodyColor: highContrast ? "#111111" : undefined,
+        borderColor: highContrast ? "#111111" : undefined,
+        borderWidth: highContrast ? 2 : 0,
         callbacks: {
           label: (context) => `${context.parsed.y} self-reported check-ins`,
         },
@@ -43,13 +63,18 @@ export default function MoodAnalytics({ analytics }) {
       x: {
         grid: { display: false },
         border: { display: false },
-        ticks: { color: "#718078" },
+        ticks: { color: chartTextColor, font: { size: 12 * fontScale } },
       },
       y: {
         beginAtZero: true,
         border: { display: false },
-        grid: { color: "#edf1ed" },
-        ticks: { color: "#718078", precision: 0, stepSize: 1 },
+        grid: { color: chartGridColor },
+        ticks: {
+          color: chartTextColor,
+          precision: 0,
+          stepSize: 1,
+          font: { size: 12 * fontScale },
+        },
       },
     },
   };

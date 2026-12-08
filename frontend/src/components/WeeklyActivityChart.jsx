@@ -6,18 +6,30 @@ import {
   Tooltip,
 } from "chart.js";
 import { Bar } from "react-chartjs-2";
+import { useAccessibility } from "./AccessibilityProvider.jsx";
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip);
 
 export default function WeeklyActivityChart({ activity }) {
+  const { preferences } = useAccessibility();
+  const highContrast = preferences.high_contrast;
+  const fontScale = {
+    small: 0.875,
+    normal: 1,
+    large: 1.125,
+    "extra-large": 1.25,
+  }[preferences.font_size];
+  const chartTextColor = highContrast ? "#111111" : "#718078";
   const chartData = {
     labels: activity.map(({ date }) => formatDate(date)),
     datasets: [
       {
         label: "Tasks completed",
         data: activity.map(({ completed }) => completed),
-        backgroundColor: "#6d9d82",
-        hoverBackgroundColor: "#39765e",
+        backgroundColor: highContrast ? "#004e98" : "#6d9d82",
+        hoverBackgroundColor: highContrast ? "#003366" : "#39765e",
+        borderColor: highContrast ? "#000000" : "transparent",
+        borderWidth: highContrast ? 2 : 0,
         borderRadius: 6,
         maxBarThickness: 34,
       },
@@ -29,6 +41,11 @@ export default function WeeklyActivityChart({ activity }) {
     plugins: {
       legend: { display: false },
       tooltip: {
+        backgroundColor: highContrast ? "#ffffff" : undefined,
+        titleColor: highContrast ? "#111111" : undefined,
+        bodyColor: highContrast ? "#111111" : undefined,
+        borderColor: highContrast ? "#111111" : undefined,
+        borderWidth: highContrast ? 2 : 0,
         callbacks: {
           label: (context) => `${context.parsed.y} tasks completed`,
         },
@@ -38,16 +55,17 @@ export default function WeeklyActivityChart({ activity }) {
       x: {
         grid: { display: false },
         border: { display: false },
-        ticks: { color: "#718078" },
+        ticks: { color: chartTextColor, font: { size: 12 * fontScale } },
       },
       y: {
         beginAtZero: true,
         border: { display: false },
-        grid: { color: "#edf1ed" },
+        grid: { color: highContrast ? "#777777" : "#edf1ed" },
         ticks: {
-          color: "#718078",
+          color: chartTextColor,
           precision: 0,
           stepSize: 1,
+          font: { size: 12 * fontScale },
         },
       },
     },

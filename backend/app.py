@@ -3,16 +3,19 @@ import secrets
 from hmac import compare_digest
 
 from flask import Flask, jsonify, request, session
+from werkzeug.exceptions import RequestEntityTooLarge
 
-from config import FRONTEND_ORIGINS
+from config import DEFAULT_OLLAMA_MODEL, FRONTEND_ORIGINS, STUDY_READER_STORAGE_DIR
 from database import init_db
 from routes.auth import auth_bp
+from routes.accessibility import accessibility_bp
 from routes.chatbot import chatbot_bp
 from routes.dashboard import dashboard_bp
 from routes.focus import focus_bp
 from routes.mood import mood_bp
 from routes.progress import progress_bp
 from routes.tasks import tasks_bp
+from routes.study_reader import study_reader_bp
 from services.chatbot_service import SlidingWindowRateLimiter
 
 
@@ -26,6 +29,19 @@ def _positive_int_env(name, default):
         raise ValueError(f"{name} must be a positive integer.") from error
     if parsed < 1:
         raise ValueError(f"{name} must be a positive integer.")
+    return parsed
+
+
+def _temperature_env(name, default):
+    value = os.environ.get(name)
+    if value is None:
+        return default
+    try:
+        parsed = float(value)
+    except ValueError as error:
+        raise ValueError(f"{name} must be between 0 and 2.") from error
+    if not 0 <= parsed <= 2:
+        raise ValueError(f"{name} must be between 0 and 2.")
     return parsed
 
 
@@ -51,9 +67,16 @@ def create_app(test_config=None):
         OLLAMA_BASE_URL=os.environ.get(
             "OLLAMA_BASE_URL", "http://127.0.0.1:11434"
         ).rstrip("/"),
-        OLLAMA_MODEL=os.environ.get("OLLAMA_MODEL", "llama3:latest"),
+        OLLAMA_MODEL=os.environ.get("OLLAMA_MODEL", DEFAULT_OLLAMA_MODEL).strip(),
+        OLLAMA_NUM_CTX=_positive_int_env("OLLAMA_NUM_CTX", 2048),
+        OLLAMA_NUM_PREDICT=_positive_int_env("OLLAMA_NUM_PREDICT", 256),
+        OLLAMA_TEMPERATURE=_temperature_env("OLLAMA_TEMPERATURE", 0.7),
+        OLLAMA_KEEP_ALIVE=os.environ.get("OLLAMA_KEEP_ALIVE", "5m").strip(),
         CHATBOT_TIMEOUT_SECONDS=_positive_int_env(
-            "CHATBOT_TIMEOUT_SECONDS", 20
+            "CHATBOT_TIMEOUT_SECONDS", 120
+        ),
+        CHATBOT_QUEUE_TIMEOUT_SECONDS=_positive_int_env(
+            "CHATBOT_QUEUE_TIMEOUT_SECONDS", 20
         ),
         CHATBOT_MAX_MESSAGE_LENGTH=_positive_int_env(
             "CHATBOT_MAX_MESSAGE_LENGTH", 2000
@@ -68,6 +91,16 @@ def create_app(test_config=None):
         CHATBOT_RATE_WINDOW_SECONDS=_positive_int_env(
             "CHATBOT_RATE_WINDOW_SECONDS", 60
         ),
+        STUDY_READER_MAX_UPLOAD_MB=_positive_int_env(
+            "STUDY_READER_MAX_UPLOAD_MB", 20
+        ),
+        STUDY_READER_MAX_PAGES=_positive_int_env(
+            "STUDY_READER_MAX_PAGES", 500
+        ),
+        STUDY_READER_SIMPLIFY_MAX_CHARS=_positive_int_env(
+            "STUDY_READER_SIMPLIFY_MAX_CHARS", 4000
+        ),
+        STUDY_READER_STORAGE_DIR=STUDY_READER_STORAGE_DIR,
     )
     if test_config:
         app.config.update(test_config)
@@ -77,9 +110,28 @@ def create_app(test_config=None):
         )
     if app.config["CHATBOT_RETENTION_HOURS"] > 720:
         raise ValueError("CHATBOT_RETENTION_HOURS must be 720 or fewer.")
+    if (
+        app.config["OLLAMA_NUM_CTX"] < 1
+        or app.config["OLLAMA_NUM_PREDICT"] < 1
+        or app.config["OLLAMA_NUM_PREDICT"] >= app.config["OLLAMA_NUM_CTX"]
+    ):
+        raise ValueError("OLLAMA_NUM_PREDICT must be positive and less than OLLAMA_NUM_CTX.")
+    if not 0 <= app.config["OLLAMA_TEMPERATURE"] <= 2:
+        raise ValueError("OLLAMA_TEMPERATURE must be between 0 and 2.")
+    if not app.config["OLLAMA_KEEP_ALIVE"]:
+        raise ValueError("OLLAMA_KEEP_ALIVE must not be empty.")
+    app.config["STUDY_READER_MAX_UPLOAD_BYTES"] = (
+        app.config["STUDY_READER_MAX_UPLOAD_MB"] * 1024 * 1024
+    )
+    app.config["MAX_CONTENT_LENGTH"] = (
+        app.config["STUDY_READER_MAX_UPLOAD_BYTES"] + 128 * 1024
+    )
     app.extensions["chatbot_rate_limiter"] = SlidingWindowRateLimiter()
+    app.extensions["study_reader_simplify_limiter"] = SlidingWindowRateLimiter()
 
     app.register_blueprint(auth_bp)
+    app.register_blueprint(accessibility_bp)
+    app.register_blueprint(study_reader_bp)
     app.register_blueprint(dashboard_bp)
     app.register_blueprint(tasks_bp)
     app.register_blueprint(mood_bp)
@@ -90,6 +142,10 @@ def create_app(test_config=None):
     @app.errorhandler(404)
     def not_found(_error):
         return jsonify({"error": "Not found."}), 404
+
+    @app.errorhandler(RequestEntityTooLarge)
+    def request_too_large(_error):
+        return jsonify({"error": "The uploaded file exceeds the configured size limit."}), 413
 
     @app.after_request
     def configure_cors(response):

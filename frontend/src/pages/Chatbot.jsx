@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../components/AuthProvider.jsx";
+import { useAccessibility } from "../components/AccessibilityProvider.jsx";
 import PageHeader from "../components/PageHeader.jsx";
 import {
   clearChatbotHistory,
@@ -21,6 +22,7 @@ const SUGGESTED_PROMPTS = [
 
 export default function Chatbot() {
   const { user, refreshUser } = useAuth();
+  const { speakText, speechAvailable } = useAccessibility();
   const [conversationId, setConversationId] = useState(() =>
     getConversationId(user.id),
   );
@@ -39,6 +41,7 @@ export default function Chatbot() {
   const [storageWarning, setStorageWarning] = useState(false);
   const textareaRef = useRef(null);
   const endOfMessagesRef = useRef(null);
+  const generationControllerRef = useRef(null);
   const storageKey = `zenvia.chatbot.conversation.${user.id}`;
 
   useEffect(() => {
@@ -80,22 +83,79 @@ export default function Chatbot() {
     setSending(true);
     setError("");
     setCrisis(false);
+    const controller = new AbortController();
+    generationControllerRef.current = controller;
+    const pendingUserId = "pending-user";
+    const pendingAssistantId = "pending-assistant";
+    const createdAt = new Date().toISOString();
+    setMessages((current) => [
+      ...current,
+      {
+        id: pendingUserId,
+        role: "user",
+        content: message,
+        created_at: createdAt,
+      },
+      {
+        id: pendingAssistantId,
+        role: "assistant",
+        content: "",
+        created_at: createdAt,
+      },
+    ]);
     try {
-      const data = await sendChatbotMessage(conversationId, message);
+      const data = await sendChatbotMessage(conversationId, message, {
+        signal: controller.signal,
+        onToken(token) {
+          setMessages((current) =>
+            current.map((item) =>
+              item.id === pendingAssistantId
+                ? { ...item, content: item.content + token }
+                : item,
+            ),
+          );
+        },
+      });
       setMessages(data.messages);
       setRetentionHours(data.retention_hours);
       setMaxMessages(data.max_messages);
       setCrisis(data.crisis);
       setDraft("");
     } catch (requestError) {
+      if (requestError.name === "AbortError") {
+        setMessages((current) =>
+          current.filter(
+            (item) =>
+              item.id !== pendingUserId && item.id !== pendingAssistantId,
+          ),
+        );
+        try {
+          const history = await getChatbotHistory(conversationId);
+          setMessages(history.messages);
+        } catch {
+          setError("The response was stopped, but chat history could not be refreshed.");
+        }
+        return;
+      }
+      setMessages((current) =>
+        current.filter(
+          (item) =>
+            item.id !== pendingUserId && item.id !== pendingAssistantId,
+        ),
+      );
       if (requestError.status === 401) {
         await refreshUser();
         return;
       }
       setError(requestError.message);
     } finally {
+      generationControllerRef.current = null;
       setSending(false);
     }
+  }
+
+  function stopGeneration() {
+    generationControllerRef.current?.abort();
   }
 
   async function handleClear() {
@@ -203,6 +263,18 @@ export default function Chatbot() {
                   </time>
                 </div>
                 <p>{message.content}</p>
+                {message.role === "assistant" &&
+                  message.id !== "pending-assistant" &&
+                  speechAvailable && (
+                    <button
+                      className="chatbot-read-aloud"
+                      type="button"
+                      onClick={() => speakText(message.content)}
+                      aria-label="Read this Zenvia response aloud"
+                    >
+                      Read aloud
+                    </button>
+                  )}
               </article>
             ))
           ) : (
@@ -229,7 +301,11 @@ export default function Chatbot() {
           {sending && (
             <p className="chatbot-thinking" role="status">
               <span className="chatbot-thinking-dot" aria-hidden="true" />
-              Zenvia is thinking…
+              {messages.some(
+                (message) => message.id === "pending-assistant" && message.content,
+              )
+                ? "Zenvia is responding…"
+                : "Zenvia is thinking…"}
             </p>
           )}
           <div ref={endOfMessagesRef} />
@@ -312,6 +388,11 @@ export default function Chatbot() {
           />
           <div className="chatbot-composer-actions">
             <span id="chatbot-input-help">{draft.length}/2000</span>
+            {sending && (
+              <button type="button" onClick={stopGeneration}>
+                Stop response
+              </button>
+            )}
             <button
               type="submit"
               disabled={!draft.trim() || loading || sending || clearing}

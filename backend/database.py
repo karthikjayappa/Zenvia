@@ -131,6 +131,87 @@ def init_db():
             """
         )
         connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS accessibility_preferences (
+                user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                font_size TEXT NOT NULL DEFAULT 'normal'
+                    CHECK(font_size IN ('small', 'normal', 'large', 'extra-large')),
+                high_contrast INTEGER NOT NULL DEFAULT 0
+                    CHECK(high_contrast IN (0, 1)),
+                distraction_free INTEGER NOT NULL DEFAULT 0
+                    CHECK(distraction_free IN (0, 1)),
+                simplified_reading INTEGER NOT NULL DEFAULT 0
+                    CHECK(simplified_reading IN (0, 1)),
+                updated_at TEXT NOT NULL DEFAULT
+                    (strftime('%Y-%m-%dT%H:%M:%f', 'now'))
+            )
+            """
+        )
+        connection.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS study_documents (
+                id TEXT PRIMARY KEY CHECK(length(id) = 36),
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                filename TEXT NOT NULL CHECK(length(filename) BETWEEN 1 AND 255),
+                file_size INTEGER NOT NULL CHECK(file_size > 0),
+                total_pages INTEGER NOT NULL CHECK(total_pages > 0),
+                uploaded_at TEXT NOT NULL DEFAULT
+                    (strftime('%Y-%m-%dT%H:%M:%f', 'now')),
+                UNIQUE(user_id, id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_study_documents_owner_recent
+                ON study_documents(user_id, uploaded_at DESC);
+
+            CREATE TABLE IF NOT EXISTS study_reading_progress (
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                document_id TEXT NOT NULL,
+                current_page INTEGER NOT NULL CHECK(current_page > 0),
+                updated_at TEXT NOT NULL DEFAULT
+                    (strftime('%Y-%m-%dT%H:%M:%f', 'now')),
+                PRIMARY KEY(user_id, document_id),
+                FOREIGN KEY(user_id, document_id)
+                    REFERENCES study_documents(user_id, id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS study_annotations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                document_id TEXT NOT NULL,
+                page_number INTEGER NOT NULL CHECK(page_number > 0),
+                selected_text TEXT NOT NULL
+                    CHECK(length(selected_text) BETWEEN 1 AND 3000),
+                annotation_type TEXT NOT NULL
+                    CHECK(annotation_type IN ('highlight', 'underline', 'note')),
+                annotation_color TEXT NOT NULL DEFAULT 'yellow'
+                    CHECK(annotation_color IN ('yellow', 'blue', 'pink', 'green')),
+                anchor_data TEXT NOT NULL CHECK(length(anchor_data) <= 8192),
+                note TEXT NOT NULL DEFAULT '' CHECK(length(note) <= 1000),
+                created_at TEXT NOT NULL DEFAULT
+                    (strftime('%Y-%m-%dT%H:%M:%f', 'now')),
+                updated_at TEXT NOT NULL DEFAULT
+                    (strftime('%Y-%m-%dT%H:%M:%f', 'now')),
+                FOREIGN KEY(user_id, document_id)
+                    REFERENCES study_documents(user_id, id) ON DELETE CASCADE
+            );
+            CREATE INDEX IF NOT EXISTS idx_study_annotations_document_page
+                ON study_annotations(user_id, document_id, page_number, id);
+
+            CREATE TABLE IF NOT EXISTS study_bookmarks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                document_id TEXT NOT NULL,
+                page_number INTEGER NOT NULL CHECK(page_number > 0),
+                created_at TEXT NOT NULL DEFAULT
+                    (strftime('%Y-%m-%dT%H:%M:%f', 'now')),
+                UNIQUE(user_id, document_id, page_number),
+                FOREIGN KEY(user_id, document_id)
+                    REFERENCES study_documents(user_id, id) ON DELETE CASCADE
+            );
+            CREATE INDEX IF NOT EXISTS idx_study_bookmarks_document
+                ON study_bookmarks(user_id, document_id, page_number);
+            """
+        )
+        connection.execute(
             "DELETE FROM chatbot_messages WHERE expires_at <= "
             "strftime('%Y-%m-%dT%H:%M:%f', 'now')"
         )

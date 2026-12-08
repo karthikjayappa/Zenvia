@@ -1,5 +1,7 @@
+import http.client
 import json
 import socket
+import threading
 import urllib.error
 import urllib.request
 from urllib.parse import urlparse
@@ -23,6 +25,8 @@ SAFETY_RESPONSE_SCHEMA = {
     "additionalProperties": False,
 }
 
+_OLLAMA_REQUEST_SEMAPHORE = threading.BoundedSemaphore(1)
+
 
 class ChatbotProviderError(Exception):
     status_code = 502
@@ -45,12 +49,28 @@ class ChatbotTimeout(ChatbotProviderError):
     public_message = "The assistant took too long to respond. Please try again."
 
 
+class ChatbotBusy(ChatbotProviderError):
+    status_code = 429
+    public_message = "The assistant is busy. Please wait a moment and try again."
+
+
 class ChatbotConfigurationError(ChatbotUnavailable):
     public_message = "The configured AI provider is not available."
 
 
 class OllamaProvider:
-    def __init__(self, base_url, model, timeout_seconds):
+    def __init__(
+        self,
+        base_url,
+        model,
+        timeout_seconds,
+        *,
+        num_ctx=2048,
+        num_predict=256,
+        temperature=0.7,
+        keep_alive="5m",
+        queue_timeout_seconds=20,
+    ):
         parsed_url = urlparse(base_url)
         if parsed_url.scheme not in {"http", "https"} or not parsed_url.netloc:
             raise ChatbotConfigurationError()
@@ -59,6 +79,11 @@ class OllamaProvider:
         self.base_url = base_url.rstrip("/")
         self.model = model.strip()
         self.timeout_seconds = timeout_seconds
+        self.num_ctx = num_ctx
+        self.num_predict = num_predict
+        self.temperature = temperature
+        self.keep_alive = keep_alive
+        self.queue_timeout_seconds = queue_timeout_seconds
 
     def check_available(self):
         payload = self._request("GET", "/api/tags")
@@ -113,10 +138,74 @@ class OllamaProvider:
     def generate(self, messages):
         result = self._chat(
             messages,
-            max_tokens=350,
-            temperature=0.4,
+            max_tokens=self.num_predict,
+            temperature=self.temperature,
         )
         return result.strip()
+
+    def stream(self, messages):
+        payload = self._chat_payload(
+            messages,
+            stream=True,
+            max_tokens=self.num_predict,
+            temperature=self.temperature,
+        )
+        request = self._build_request("POST", "/api/chat", payload)
+        with self._request_slot():
+            try:
+                response = urllib.request.urlopen(
+                    request, timeout=self.timeout_seconds
+                )
+            except urllib.error.HTTPError as error:
+                raise ChatbotUnavailable() from error
+            except (socket.timeout, TimeoutError) as error:
+                raise ChatbotTimeout() from error
+            except urllib.error.URLError as error:
+                if isinstance(error.reason, (socket.timeout, TimeoutError)):
+                    raise ChatbotTimeout() from error
+                raise ChatbotUnavailable() from error
+            except (http.client.HTTPException, OSError) as error:
+                raise ChatbotUnavailable() from error
+
+            total_bytes = 0
+            finished = False
+            try:
+                for raw_line in response:
+                    total_bytes += len(raw_line)
+                    if total_bytes > 1_000_000:
+                        raise ChatbotProviderError()
+                    if not raw_line.strip():
+                        continue
+                    try:
+                        chunk = json.loads(raw_line)
+                    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+                        raise ChatbotProviderError() from error
+                    if not isinstance(chunk, dict):
+                        raise ChatbotProviderError()
+                    if chunk.get("error"):
+                        raise ChatbotUnavailable()
+                    message = chunk.get("message")
+                    content = message.get("content") if isinstance(message, dict) else None
+                    if content is not None:
+                        if not isinstance(content, str):
+                            raise ChatbotProviderError()
+                        if content:
+                            yield content
+                    if chunk.get("done") is True:
+                        finished = True
+                        break
+            except (socket.timeout, TimeoutError) as error:
+                raise ChatbotTimeout() from error
+            except urllib.error.URLError as error:
+                if isinstance(error.reason, (socket.timeout, TimeoutError)):
+                    raise ChatbotTimeout() from error
+                raise ChatbotUnavailable() from error
+            except (http.client.HTTPException, OSError) as error:
+                raise ChatbotUnavailable() from error
+            finally:
+                response.close()
+            if not finished:
+                raise ChatbotProviderError()
 
     def _chat(
         self,
@@ -126,15 +215,12 @@ class OllamaProvider:
         max_tokens,
         temperature,
     ):
-        payload = {
-            "model": self.model,
-            "messages": messages,
-            "stream": False,
-            "options": {
-                "num_predict": max_tokens,
-                "temperature": temperature,
-            },
-        }
+        payload = self._chat_payload(
+            messages,
+            stream=False,
+            max_tokens=max_tokens,
+            temperature=temperature,
+        )
         if response_format:
             payload["format"] = response_format
         result = self._request("POST", "/api/chat", payload)
@@ -146,27 +232,60 @@ class OllamaProvider:
             raise ChatbotProviderError()
         return content
 
-    def _request(self, method, path, payload=None):
+    def _chat_payload(self, messages, *, stream, max_tokens, temperature):
+        return {
+            "model": self.model,
+            "messages": messages,
+            "stream": stream,
+            "think": False,
+            "keep_alive": self.keep_alive,
+            "options": {
+                "num_ctx": self.num_ctx,
+                "num_predict": max_tokens,
+                "temperature": temperature,
+            },
+        }
+
+    def _build_request(self, method, path, payload=None):
         body = json.dumps(payload).encode("utf-8") if payload is not None else None
-        request = urllib.request.Request(
+        return urllib.request.Request(
             f"{self.base_url}{path}",
             data=body,
             headers={"Content-Type": "application/json"} if body else {},
             method=method,
         )
-        try:
-            with urllib.request.urlopen(
-                request, timeout=self.timeout_seconds
-            ) as response:
-                raw_response = response.read(1_000_001)
-        except urllib.error.HTTPError as error:
-            raise ChatbotUnavailable() from error
-        except (socket.timeout, TimeoutError) as error:
-            raise ChatbotTimeout() from error
-        except urllib.error.URLError as error:
-            if isinstance(error.reason, (socket.timeout, TimeoutError)):
+
+    def _request_slot(self):
+        class RequestSlot:
+            def __enter__(_self):
+                if not _OLLAMA_REQUEST_SEMAPHORE.acquire(
+                    timeout=self.queue_timeout_seconds
+                ):
+                    raise ChatbotBusy()
+
+            def __exit__(_self, _exception_type, _exception, _traceback):
+                _OLLAMA_REQUEST_SEMAPHORE.release()
+
+        return RequestSlot()
+
+    def _request(self, method, path, payload=None):
+        request = self._build_request(method, path, payload)
+        with self._request_slot():
+            try:
+                with urllib.request.urlopen(
+                    request, timeout=self.timeout_seconds
+                ) as response:
+                    raw_response = response.read(1_000_001)
+            except urllib.error.HTTPError as error:
+                raise ChatbotUnavailable() from error
+            except (socket.timeout, TimeoutError) as error:
                 raise ChatbotTimeout() from error
-            raise ChatbotUnavailable() from error
+            except urllib.error.URLError as error:
+                if isinstance(error.reason, (socket.timeout, TimeoutError)):
+                    raise ChatbotTimeout() from error
+                raise ChatbotUnavailable() from error
+            except (http.client.HTTPException, OSError) as error:
+                raise ChatbotUnavailable() from error
 
         if len(raw_response) > 1_000_000:
             raise ChatbotProviderError()
@@ -188,5 +307,10 @@ def create_chat_provider(config):
             base_url=config["OLLAMA_BASE_URL"],
             model=config["OLLAMA_MODEL"],
             timeout_seconds=config["CHATBOT_TIMEOUT_SECONDS"],
+            num_ctx=config["OLLAMA_NUM_CTX"],
+            num_predict=config["OLLAMA_NUM_PREDICT"],
+            temperature=config["OLLAMA_TEMPERATURE"],
+            keep_alive=config["OLLAMA_KEEP_ALIVE"],
+            queue_timeout_seconds=config["CHATBOT_QUEUE_TIMEOUT_SECONDS"],
         )
     raise ChatbotConfigurationError()

@@ -1,7 +1,8 @@
+import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
 import AppLayout from "./components/AppLayout.jsx";
+import { AccessibilityProvider } from "./components/AccessibilityProvider.jsx";
 import { AuthProvider, useAuth } from "./components/AuthProvider.jsx";
-import Accessibility from "./pages/Accessibility.jsx";
 import Chatbot from "./pages/Chatbot.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
 import Focus from "./pages/Focus.jsx";
@@ -11,30 +12,52 @@ import Progress from "./pages/Progress.jsx";
 import Register from "./pages/Register.jsx";
 import Tasks from "./pages/Tasks.jsx";
 
+const StudyReader = lazy(() => import("./pages/StudyReader.jsx"));
+
 export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
-        <Routes>
-          <Route element={<GuestOnly />}>
-            <Route path="/login" element={<Login />} />
-            <Route path="/register" element={<Register />} />
-          </Route>
-          <Route element={<RequireAuth />}>
-            <Route element={<AppLayout />}>
-              <Route index element={<Dashboard />} />
-              <Route path="tasks" element={<Tasks />} />
-              <Route path="focus" element={<Focus />} />
-              <Route path="mood" element={<MoodTracker />} />
-              <Route path="chatbot" element={<Chatbot />} />
-              <Route path="accessibility" element={<Accessibility />} />
-              <Route path="progress" element={<Progress />} />
-            </Route>
-          </Route>
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        <AuthenticatedRoutes />
       </BrowserRouter>
     </AuthProvider>
+  );
+}
+
+function AuthenticatedRoutes() {
+  const { user } = useAuth();
+  return (
+    <AccessibilityProvider user={user}>
+      <Routes>
+        <Route element={<GuestOnly />}>
+          <Route path="/login" element={<Login />} />
+          <Route path="/register" element={<Register />} />
+        </Route>
+        <Route element={<RequireAuth />}>
+          <Route element={<AppLayout />}>
+            <Route index element={<Dashboard />} />
+            <Route path="tasks" element={<Tasks />} />
+            <Route path="focus" element={<Focus />} />
+            <Route path="mood" element={<MoodTracker />} />
+            <Route path="chatbot" element={<Chatbot />} />
+            <Route
+              path="study-reader"
+              element={
+                <Suspense fallback={<p role="status">Opening Study Reader…</p>}>
+                  <StudyReader />
+                </Suspense>
+              }
+            />
+            <Route
+              path="accessibility"
+              element={<Navigate to="/study-reader" replace />}
+            />
+            <Route path="progress" element={<Progress />} />
+          </Route>
+        </Route>
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </AccessibilityProvider>
   );
 }
 

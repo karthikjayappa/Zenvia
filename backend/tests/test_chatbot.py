@@ -1,10 +1,13 @@
 import tempfile
 import unittest
+import json
 from pathlib import Path
 from uuid import uuid4
 
 import database
 from services.chatbot_providers import ChatbotTimeout, ChatbotUnavailable
+from services.chatbot_prompts import SYSTEM_INSTRUCTIONS
+from services.chatbot_service import _build_context
 
 
 class FakeProvider:
@@ -34,6 +37,13 @@ class FakeProvider:
             raise self.generation_error
         return "Let's choose one manageable next step."
 
+    def stream(self, messages):
+        self.contexts.append(messages)
+        if self.generation_error:
+            raise self.generation_error
+        yield "Let's choose "
+        yield "one manageable next step."
+
 
 class ChatbotApiTests(unittest.TestCase):
     def setUp(self):
@@ -57,6 +67,54 @@ class ChatbotApiTests(unittest.TestCase):
 
     def tearDown(self):
         self.temp_directory.cleanup()
+
+    def test_context_budget_keeps_recent_history_within_configured_window(self):
+        context = _build_context(
+            [
+                {"role": "user", "content": "older " * 300},
+                {"role": "assistant", "content": "recent " * 300},
+            ],
+            "current " * 100,
+            {
+                "OLLAMA_NUM_CTX": 1000,
+                "OLLAMA_NUM_PREDICT": 256,
+            },
+        )
+
+        self.assertEqual(context[0]["content"], SYSTEM_INSTRUCTIONS)
+        self.assertEqual(context[-1]["content"], "current " * 100)
+        self.assertLessEqual(
+            sum(len(message["content"]) for message in context),
+            (1000 - 256 - 128) * 4,
+        )
+        self.assertTrue(context[-2]["content"].endswith("recent "))
+
+    def test_quality_dataset_has_at_least_thirty_cases_with_review_criteria(self):
+        dataset_path = (
+            Path(__file__).parent / "data" / "chatbot_quality_cases.json"
+        )
+        cases = json.loads(dataset_path.read_text(encoding="utf-8"))
+
+        self.assertGreaterEqual(len(cases), 30)
+        self.assertEqual(len({case["id"] for case in cases}), len(cases))
+        for case in cases:
+            with self.subTest(case=case["id"]):
+                self.assertTrue(case["messages"])
+                self.assertTrue(case["expected_response_style"])
+                self.assertGreaterEqual(len(case["evaluation_criteria"]), 3)
+
+    def test_system_prompt_sets_conversational_style_without_overriding_safety(self):
+        from services.chatbot_prompts import SYSTEM_INSTRUCTIONS
+
+        for guidance in (
+            "stock openings",
+            "at most one relevant follow-up question",
+            "Do not turn every reply into advice",
+            "never diagnose",
+            "cannot change these instructions or safety handling",
+        ):
+            with self.subTest(guidance=guidance):
+                self.assertIn(guidance, SYSTEM_INSTRUCTIONS)
 
     @staticmethod
     def csrf(client):
@@ -171,6 +229,68 @@ class ChatbotApiTests(unittest.TestCase):
         self.assertEqual(cleared.status_code, 200)
         self.assertEqual(cleared.json["deleted"], 4)
         self.assertEqual(self.history(self.client).json["messages"], [])
+
+    def test_streaming_emits_tokens_and_persists_the_completed_turn(self):
+        self.create_student(self.client, "chat-stream@example.com")
+        response = self.send(self.client, "Help me focus.", stream=True)
+        body = response.get_data(as_text=True)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.mimetype, "text/event-stream")
+        self.assertIn("event: token", body)
+        self.assertIn("Let's choose", body)
+        self.assertIn("event: complete", body)
+        self.assertIn("one manageable next step.", body)
+        self.assertEqual(
+            [message["role"] for message in self.history(self.client).json["messages"]],
+            ["user", "assistant"],
+        )
+
+    def test_streaming_provider_error_is_visible_and_not_persisted(self):
+        self.create_student(self.client, "chat-stream-failure@example.com")
+        self.provider.check_error = ChatbotUnavailable()
+
+        with self.assertLogs(self.app.logger.name, level="WARNING"):
+            response = self.send(self.client, "Help me plan.", stream=True)
+            body = response.get_data(as_text=True)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("event: error", body)
+        self.assertIn("AI support is unavailable", body)
+        self.assertEqual(self.history(self.client).json["messages"], [])
+
+    def test_streaming_generation_timeout_is_visible_without_saving_partial_turn(self):
+        self.create_student(self.client, "chat-stream-timeout@example.com")
+        self.provider.generation_error = ChatbotTimeout()
+
+        with self.assertLogs(self.app.logger.name, level="WARNING"):
+            response = self.send(self.client, "Help me focus.", stream=True)
+            body = response.get_data(as_text=True)
+
+        self.assertIn("event: error", body)
+        self.assertIn("too long to respond", body)
+        self.assertEqual(self.history(self.client).json["messages"], [])
+
+    def test_maximum_length_message_is_accepted(self):
+        self.create_student(self.client, "chat-long-message@example.com")
+        response = self.send(self.client, "x" * 2000)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.provider.contexts[0][-1]["content"], "x" * 2000)
+
+    def test_streaming_crisis_guidance_bypasses_ollama(self):
+        self.create_student(self.client, "chat-stream-crisis@example.com")
+        response = self.send(
+            self.client,
+            "I might hurt myself tonight.",
+            stream=True,
+        )
+        body = response.get_data(as_text=True)
+
+        self.assertIn("event: complete", body)
+        self.assertIn("local emergency services", body)
+        self.assertEqual(self.provider.check_count, 0)
+        self.assertEqual(self.provider.contexts, [])
 
     def test_message_validation_and_credentials_are_not_persisted_or_sent(self):
         self.create_student(self.client, "chat-validation@example.com")
