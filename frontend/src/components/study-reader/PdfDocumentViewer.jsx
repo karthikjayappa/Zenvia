@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Document, Page, pdfjs } from "react-pdf";
 import workerSource from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import "react-pdf/dist/Page/TextLayer.css";
@@ -24,12 +24,18 @@ export default function PdfDocumentViewer({
   showPage,
   onLoadSuccess,
   onLoadError,
+  onRenderSuccess,
+  onRenderError,
 }) {
   const frameRef = useRef(null);
   const pageRef = useRef(null);
   const [pageWidth, setPageWidth] = useState(720);
   const [layerRevision, setLayerRevision] = useState(0);
   const [overlays, setOverlays] = useState([]);
+  const handleTextLayerSuccess = useCallback(
+    () => setLayerRevision((value) => value + 1),
+    [],
+  );
 
   useEffect(() => {
     const frame = frameRef.current;
@@ -114,7 +120,9 @@ export default function PdfDocumentViewer({
                 width={Math.round(pageWidth * (fitWidth ? 1 : zoom))}
                 renderTextLayer
                 renderAnnotationLayer={false}
-                onRenderTextLayerSuccess={() => setLayerRevision((value) => value + 1)}
+                onRenderSuccess={onRenderSuccess}
+                onRenderError={onRenderError}
+                onRenderTextLayerSuccess={handleTextLayerSuccess}
                 loading={<p role="status">Rendering page {pageNumber}…</p>}
                 error={<p className="error-message" role="alert">This page could not be rendered.</p>}
               />

@@ -242,3 +242,52 @@ test("study PDF uploads use authenticated multipart data with CSRF protection", 
     globalThis.fetch = originalFetch;
   }
 });
+
+test("study PDF retrieval returns an ArrayBuffer with the session cookie", async () => {
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  const pdfBytes = new Uint8Array([37, 80, 68, 70, 45, 49, 46, 55]);
+  globalThis.fetch = async (url, options = {}) => {
+    requests.push({ url, credentials: options.credentials });
+    return new Response(pdfBytes, {
+      status: 200,
+      headers: { "Content-Type": "application/pdf" },
+    });
+  };
+
+  try {
+    const { getStudyDocumentFile } = await import(
+      "../src/services/api.js?reader-file-test"
+    );
+    const result = await getStudyDocumentFile("document id");
+
+    assert.ok(result instanceof ArrayBuffer);
+    assert.deepEqual([...new Uint8Array(result)], [...pdfBytes]);
+    assert.deepEqual(requests, [
+      {
+        url: "/api/study-reader/documents/document%20id/file",
+        credentials: "include",
+      },
+    ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("study PDF retrieval preserves authentication errors", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () =>
+    jsonResponse({ error: "Authentication is required." }, 401);
+
+  try {
+    const { getStudyDocumentFile } = await import(
+      "../src/services/api.js?reader-file-auth-test"
+    );
+    await assert.rejects(getStudyDocumentFile("private-document"), {
+      message: "Authentication is required.",
+      status: 401,
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

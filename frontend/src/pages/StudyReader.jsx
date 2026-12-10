@@ -69,6 +69,7 @@ export default function StudyReader() {
   const [fileData, setFileData] = useState(null);
   const [pdfDocument, setPdfDocument] = useState(null);
   const [documentLoading, setDocumentLoading] = useState(false);
+  const [renderedPageNumber, setRenderedPageNumber] = useState(null);
   const [totalPages, setTotalPages] = useState(0);
   const [pageNumber, setPageNumber] = useState(1);
   const [pageContent, setPageContent] = useState(null);
@@ -206,6 +207,35 @@ export default function StudyReader() {
   }, [pageNumber, selectedDocument, totalPages]);
 
   useEffect(() => {
+    if (!documentLoading) return undefined;
+    const timeoutId = window.setTimeout(() => {
+      setDocumentLoading(false);
+      setReaderError(
+        fileData
+          ? "PDF.js did not finish loading this document. Retry to try again."
+          : "The private PDF request timed out. Check your connection and retry.",
+      );
+    }, 30_000);
+    return () => window.clearTimeout(timeoutId);
+  }, [documentLoading, fileData, selectedDocument]);
+
+  useEffect(() => {
+    if (
+      !pdfDocument ||
+      readingMode !== "original" ||
+      renderedPageNumber === pageNumber
+    ) {
+      return undefined;
+    }
+    const timeoutId = window.setTimeout(() => {
+      setReaderError(
+        `Page ${pageNumber} did not finish rendering. Retry opening the PDF.`,
+      );
+    }, 30_000);
+    return () => window.clearTimeout(timeoutId);
+  }, [pageNumber, pdfDocument, readingMode, renderedPageNumber]);
+
+  useEffect(() => {
     if (speechState === "idle") {
       setActiveSentenceIndex(-1);
       speechDocumentMapRef.current = [];
@@ -258,7 +288,7 @@ export default function StudyReader() {
     }
   }
 
-  async function openDocument(document) {
+  function openDocument(document) {
     stopReading();
     const requestId = ++openRequestRef.current;
     if (selectedDocument) {
@@ -269,6 +299,7 @@ export default function StudyReader() {
     setSelectedDocument(document);
     setFileData(null);
     setPdfDocument(null);
+    setRenderedPageNumber(null);
     setPageContent(null);
     setAnnotations([]);
     setBookmarks([]);
@@ -283,45 +314,73 @@ export default function StudyReader() {
     setReaderError("");
     setReaderNotice("");
     setDocumentLoading(true);
-    try {
-      const [pdfBytes, progress, annotationResult, bookmarkResult] = await Promise.all([
-        getStudyDocumentFile(document.id),
-        getStudyReaderProgress(document.id),
-        getStudyReaderAnnotations(document.id),
-        getStudyReaderBookmarks(document.id),
-      ]);
-      if (requestId !== openRequestRef.current) return;
-      setFileData(pdfBytes);
-      setPageNumber(progress.current_page);
-      setReaderProgress(progress);
-      setAnnotations(annotationResult.annotations);
-      setBookmarks(bookmarkResult.bookmarks);
-    } catch (error) {
-      if (requestId === openRequestRef.current) {
-        setReaderError(`This PDF could not be opened: ${error.message}`);
+    getStudyDocumentFile(document.id)
+      .then((pdfBytes) => {
+        if (requestId !== openRequestRef.current) return;
+        setReaderError("");
+        setFileData(pdfBytes);
+      })
+      .catch((error) => {
+        if (requestId !== openRequestRef.current) return;
+        setReaderError(documentRequestError(error));
         setDocumentLoading(false);
-      }
-    }
+      });
+
+    Promise.all([
+      getStudyReaderProgress(document.id),
+      getStudyReaderAnnotations(document.id),
+      getStudyReaderBookmarks(document.id),
+    ])
+      .then(([progress, annotationResult, bookmarkResult]) => {
+        if (requestId !== openRequestRef.current) return;
+        setPageNumber(progress.current_page);
+        setReaderProgress(progress);
+        setAnnotations(annotationResult.annotations);
+        setBookmarks(bookmarkResult.bookmarks);
+      })
+      .catch((error) => {
+        if (requestId === openRequestRef.current) {
+          setReaderNotice(
+            `Saved reading data could not be loaded: ${error.message}`,
+          );
+        }
+      });
   }
 
-  function handleDocumentLoaded(pdf) {
+  const handleDocumentLoaded = useCallback((pdf) => {
     setPdfDocument(pdf);
     setTotalPages(pdf.numPages);
     setPageNumber((current) => Math.min(current, pdf.numPages));
     setDocumentLoading(false);
-  }
+    setReaderError("");
+  }, []);
 
-  function handleDocumentLoadError(error) {
+  const handleDocumentLoadError = useCallback((error) => {
     setPdfDocument(null);
     setDocumentLoading(false);
-    setReaderError(`This PDF could not be rendered: ${error.message}`);
-  }
+    setReaderError(pdfLoadError(error));
+  }, []);
+
+  const handlePageRenderSuccess = useCallback(() => {
+    setRenderedPageNumber(pageNumber);
+    setReaderError("");
+  }, [pageNumber]);
+
+  const handlePageRenderError = useCallback((error) => {
+    if (error?.name === "RenderingCancelledException") return;
+    setRenderedPageNumber(null);
+    setReaderError(
+      `Page ${pageNumber} could not be rendered: ${error?.message || "Unknown PDF.js error."}`,
+    );
+  }, [pageNumber]);
 
   function goToPage(nextPage, fromSpeech = false) {
     if (!Number.isInteger(nextPage) || nextPage < 1 || nextPage > totalPages) return;
     if (nextPage === pageNumber) return;
     if (!fromSpeech) stopReading();
     setPageNumber(nextPage);
+    setRenderedPageNumber(null);
+    setReaderError("");
     setActiveSentenceIndex(-1);
     setSelectedText("");
     setSelectedAnchor(null);
@@ -821,7 +880,10 @@ export default function StudyReader() {
 
       <StudyReaderToolbar
         readingMode={readingMode}
-        onReadingModeChange={setReadingMode}
+        onReadingModeChange={(mode) => {
+          if (mode === "original") setRenderedPageNumber(null);
+          setReadingMode(mode);
+        }}
         settings={readerSettings}
         onSettingsChange={updateReaderSettings}
         selectedText={selectedText}
@@ -845,9 +907,26 @@ export default function StudyReader() {
         selectionMessage={selectionMessage}
       />
 
-      {readerError && <p className="error-message" role="alert">{readerError}</p>}
+      {readerError && (
+        <div className="study-reader-error">
+          <p className="error-message" role="alert">{readerError}</p>
+          <button
+            type="button"
+            className="study-secondary-button"
+            onClick={() => openDocument(selectedDocument)}
+            disabled={documentLoading}
+          >
+            Retry opening PDF
+          </button>
+        </div>
+      )}
       {readerNotice && <p className="study-reader-status" role="status">{readerNotice}</p>}
       {documentLoading && <p role="status">Opening your private PDF…</p>}
+      {pdfDocument && readingMode === "original" && renderedPageNumber === pageNumber && (
+        <p className="study-reader-status" role="status">
+          Document loaded. Page {pageNumber} rendered.
+        </p>
+      )}
 
       <div className="study-reader-controls">
         <div className="study-page-navigation" role="group" aria-label="PDF page navigation">
@@ -976,10 +1055,12 @@ export default function StudyReader() {
                 showPage={readingMode === "original"}
                 onLoadSuccess={handleDocumentLoaded}
                 onLoadError={handleDocumentLoadError}
+                onRenderSuccess={handlePageRenderSuccess}
+                onRenderError={handlePageRenderError}
               />
-            ) : (
+            ) : documentLoading ? (
               <p role="status">Loading the PDF file…</p>
-            )}
+            ) : null}
 
             {readingMode === "accessible" && (
               <>
@@ -1077,4 +1158,25 @@ function fontFamily(value) {
   if (value === "verdana") return "Verdana, Arial, sans-serif";
   if (value === "serif") return "Georgia, 'Times New Roman', serif";
   return "system-ui, -apple-system, 'Segoe UI', sans-serif";
+}
+
+function documentRequestError(error) {
+  if (error?.status === 401) {
+    return "Your session has expired. Sign in again to open this private PDF.";
+  }
+  if (error?.status === 404) {
+    return "This private PDF was not found or is no longer available.";
+  }
+  return `This PDF could not be opened: ${error?.message || "The request failed."}`;
+}
+
+function pdfLoadError(error) {
+  const message = error?.message || "Unknown PDF.js error.";
+  if (
+    ["InvalidPDFException", "MissingPDFException"].includes(error?.name) ||
+    /invalid pdf|malformed|corrupt|missing pdf/i.test(message)
+  ) {
+    return "This PDF is invalid or corrupted and cannot be displayed.";
+  }
+  return `PDF.js could not load this document: ${message}`;
 }

@@ -91,7 +91,7 @@ export const getStudyDocumentFile = async (documentId) => {
     { credentials: "include" },
   );
   if (!response.ok) return readResponse(response);
-  return new Uint8Array(await response.arrayBuffer());
+  return response.arrayBuffer();
 };
 export const deleteStudyDocument = (documentId) =>
   request(`/study-reader/documents/${encodeURIComponent(documentId)}`, {
