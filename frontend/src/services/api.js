@@ -56,6 +56,13 @@ export const getDashboard = () => {
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   return request("/dashboard", { headers: { "X-Timezone": timezone } });
 };
+export const getProgress = (period = "7d") => {
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  return request(
+    `/progress?period=${encodeURIComponent(period)}`,
+    { headers: { "X-Timezone": timezone } },
+  );
+};
 export const login = (email, password) =>
   request("/auth/login", {
     method: "POST",

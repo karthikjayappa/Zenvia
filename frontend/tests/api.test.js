@@ -145,6 +145,33 @@ test("chatbot calls use the protected, conversation-scoped API", async () => {
   }
 });
 
+test("progress requests include the selected period and browser timezone", async () => {
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  globalThis.fetch = async (url, options = {}) => {
+    requests.push({
+      url,
+      credentials: options.credentials,
+      timezone: options.headers?.get("X-Timezone"),
+    });
+    return jsonResponse({ period: "30d" });
+  };
+
+  try {
+    const { getProgress } = await import("../src/services/api.js?progress-api-test");
+    const result = await getProgress("30d");
+
+    assert.equal(result.period, "30d");
+    assert.deepEqual(requests, [{
+      url: "/api/progress?period=30d",
+      credentials: "include",
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+    }]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("accessibility preferences use the authenticated owner-scoped API", async () => {
   const originalFetch = globalThis.fetch;
   const requests = [];
