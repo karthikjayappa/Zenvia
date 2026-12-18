@@ -7,55 +7,62 @@ export default function StudyReaderToolbar({
   onSettingsChange,
   selectedText,
   speechAvailable,
+  speechControlsAvailable,
   speechState,
   speechStatus,
+  speechPosition,
+  speechCanMovePrevious,
+  speechCanMoveNext,
+  speechMode,
+  speechPreparing,
+  canStartSpeech,
   voices,
+  onSpeechModeChange,
+  onPlay,
   onReadSelection,
-  onReadParagraph,
-  onReadPage,
-  onReadDocument,
   onPause,
   onResume,
   onStop,
+  onPreviousParagraph,
+  onNextParagraph,
   onCreateAnnotation,
   onRequestNote,
   onToggleBookmark,
   isBookmarked,
-  onSimplify,
-  simplifying,
   selectionMessage,
 }) {
   return (
     <section className="study-reader-tools" aria-label="Reading controls">
-      <div className="study-reading-modes" role="group" aria-label="Reading view">
-        <button
-          type="button"
-          className={readingMode === "original" ? "" : "study-secondary-button"}
-          aria-pressed={readingMode === "original"}
-          onClick={() => onReadingModeChange("original")}
-        >
-          Original PDF
-        </button>
-        <button
-          type="button"
-          className={readingMode === "accessible" ? "" : "study-secondary-button"}
-          aria-pressed={readingMode === "accessible"}
-          onClick={() => onReadingModeChange("accessible")}
-        >
-          Accessible text
-        </button>
-        <button
-          type="button"
-          className="study-secondary-button"
-          onClick={onToggleBookmark}
-          aria-pressed={isBookmarked}
-        >
-          {isBookmarked ? "Remove bookmark" : "Bookmark page"}
-        </button>
-      </div>
-
-      <details className="study-tool-group" open>
-        <summary>Text appearance and access</summary>
+      <details className="study-tool-group">
+        <summary>Read and display</summary>
+        <div className="study-reading-modes" role="group" aria-label="Reading view">
+          <button
+            type="button"
+            className={readingMode === "original" ? "" : "study-secondary-button"}
+            aria-pressed={readingMode === "original"}
+            onClick={() => onReadingModeChange("original")}
+          >
+            Original PDF
+          </button>
+          <button
+            type="button"
+            className={readingMode === "accessible" ? "" : "study-secondary-button"}
+            aria-pressed={readingMode === "accessible"}
+            onClick={() => onReadingModeChange("accessible")}
+          >
+            Accessible text
+          </button>
+          <button
+            type="button"
+            className="study-secondary-button"
+            onClick={onToggleBookmark}
+            aria-pressed={isBookmarked}
+          >
+            {isBookmarked ? "Remove bookmark" : "Bookmark page"}
+          </button>
+        </div>
+        <details className="study-tool-group">
+          <summary>Text appearance and access</summary>
         <div className="study-tool-grid">
           <div className="study-tool-size-control" role="group" aria-label="Reader text size">
             <span>Reader text size · {Math.round(settings.fontScale * 100)}%</span>
@@ -119,8 +126,8 @@ export default function StudyReaderToolbar({
             <input
               type="range"
               min="0"
-              max="3"
-              step="0.5"
+              max="1"
+              step="0.25"
               value={settings.letterSpacing}
               onChange={(event) =>
                 onSettingsChange({ letterSpacing: Number(event.target.value) })
@@ -222,45 +229,111 @@ export default function StudyReaderToolbar({
             Highlight a selected paragraph
           </label>
         </div>
+        </details>
+        <StudyReaderDisplaySettings />
       </details>
-      <StudyReaderDisplaySettings />
 
       <details className="study-tool-group">
-        <summary>Listen and study this text</summary>
+        <summary>Listen to text</summary>
         <div className="study-speech-controls">
+          <label className="study-speech-mode">
+            Reading mode
+            <select
+              value={speechMode}
+              onChange={onSpeechModeChange}
+              disabled={!speechAvailable || speechPreparing}
+            >
+              <option value="selected-paragraph">Selected paragraph</option>
+              <option value="current-page">Current page</option>
+              <option value="full-document">Full document</option>
+            </select>
+          </label>
+          <p className="study-speech-hint">
+            Focus a paragraph in Accessible text to choose the starting point.
+            Playback follows along in that view.
+          </p>
           <div className="study-speech-buttons">
             <button
               type="button"
-              onClick={onReadSelection}
-              disabled={!speechAvailable || !selectedText}
+              onClick={
+                speechState === "speaking"
+                  ? onPause
+                  : speechState === "paused"
+                    ? onResume
+                    : onPlay
+              }
+              disabled={
+                speechPreparing ||
+                !speechAvailable ||
+                ((speechState === "speaking" || speechState === "paused") &&
+                  !speechControlsAvailable) ||
+                (speechState !== "speaking" &&
+                  speechState !== "paused" &&
+                  !canStartSpeech)
+              }
+              title={
+                speechState === "speaking"
+                  ? "Pause reading"
+                  : speechState === "paused"
+                    ? "Resume reading"
+                    : "Start reading"
+              }
             >
-              Read selected text
+              {speechPreparing
+                ? "Preparing…"
+                : speechState === "speaking"
+                  ? "Pause"
+                  : speechState === "paused"
+                    ? "Resume"
+                    : "Play"}
             </button>
             <button
               type="button"
               className="study-secondary-button"
-              onClick={onReadParagraph}
-              disabled={!speechAvailable}
+              onClick={onPreviousParagraph}
+              disabled={!speechAvailable || speechPreparing || !speechCanMovePrevious}
+              aria-label="Previous paragraph"
+              title="Read previous paragraph"
             >
-              Read current paragraph
+              Previous paragraph
             </button>
             <button
               type="button"
               className="study-secondary-button"
-              onClick={onReadPage}
-              disabled={!speechAvailable}
+              onClick={onNextParagraph}
+              disabled={!speechAvailable || speechPreparing || !speechCanMoveNext}
+              aria-label="Next paragraph"
+              title="Read next paragraph"
             >
-              Read current page
+              Next paragraph
             </button>
             <button
               type="button"
               className="study-secondary-button"
-              onClick={onReadDocument}
-              disabled={!speechAvailable}
+              onClick={onStop}
+              disabled={!speechAvailable || (!speechPosition && !speechPreparing)}
+              title="Stop and clear the current reading position"
             >
-              Read document
+              Stop
             </button>
+            {selectedText && (
+              <button
+                type="button"
+                className="study-secondary-button"
+                onClick={onReadSelection}
+                disabled={!speechAvailable || speechPreparing}
+                title="Read only the selected text"
+              >
+                Read selected text
+              </button>
+            )}
           </div>
+          {speechPosition && (
+            <p className="study-speech-position">
+              Paragraph {speechPosition.paragraph_number} of{" "}
+              {speechPosition.paragraph_count} · Page {speechPosition.page_number}
+            </p>
+          )}
           <label>
             Voice
             <select
@@ -268,7 +341,11 @@ export default function StudyReaderToolbar({
               onChange={(event) =>
                 onSettingsChange({ voiceURI: event.target.value })
               }
-              disabled={!speechAvailable}
+              disabled={
+                !speechAvailable ||
+                speechState === "speaking" ||
+                speechState === "paused"
+              }
             >
               <option value="">Device default</option>
               {voices.map((voice) => (
@@ -286,88 +363,68 @@ export default function StudyReaderToolbar({
               max="1.25"
               step="0.05"
               value={settings.speechRate}
-              disabled={!speechAvailable}
+              disabled={
+                !speechAvailable ||
+                speechState === "speaking" ||
+                speechState === "paused"
+              }
               onChange={(event) =>
                 onSettingsChange({ speechRate: Number(event.target.value) })
               }
             />
           </label>
-          <div className="study-speech-buttons">
-            <button
-              type="button"
-              className="study-secondary-button"
-              onClick={onPause}
-              disabled={!speechAvailable || speechState !== "speaking"}
-            >
-              Pause
-            </button>
-            <button
-              type="button"
-              className="study-secondary-button"
-              onClick={onResume}
-              disabled={!speechAvailable || speechState !== "paused"}
-            >
-              Resume
-            </button>
-            <button
-              type="button"
-              className="study-secondary-button"
-              onClick={onStop}
-              disabled={!speechAvailable || speechState === "idle"}
-            >
-              Stop
-            </button>
-            <button
-              type="button"
-              onClick={onSimplify}
-              disabled={simplifying}
-              aria-label="Simplify the selected passage or current page using local Qwen"
-            >
-              {simplifying ? "Simplifying…" : "Simplify Text"}
-            </button>
-          </div>
-          <p className="study-privacy-note">
-            Text is sent to your configured local Ollama model only when you
-            choose “Simplify Text.” It is not added to chatbot history.
-          </p>
           {selectionMessage && <p role="status">{selectionMessage}</p>}
-          <p className="study-speech-status" role="status" aria-live="polite">
-            {speechStatus || (!speechAvailable
-              ? "Speech is unavailable in this browser; the text remains available."
-              : voices.length === 0
-                ? "No named voices are available; the browser default voice can still be used."
-                : "")}
+          <p
+            className="study-speech-status"
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+          >
+            {speechPreparing
+              ? "Preparing document text for speech…"
+              : speechStatus || (!speechAvailable
+                ? "Speech is unavailable in this browser; the text remains available."
+                : !speechControlsAvailable
+                  ? "This browser can read text, but pause and resume controls are unavailable."
+                  : voices.length === 0
+                    ? "No named voices are available; the browser default voice can still be used."
+                    : speechState === "idle"
+                      ? "Ready to read."
+                      : "")}
           </p>
         </div>
       </details>
 
-      <div className="study-annotation-actions" role="group" aria-label="Annotate selection">
-        <span>{selectedText ? `${selectedText.length} characters selected` : "Select text to annotate"}</span>
-        <button
-          type="button"
-          className="study-secondary-button"
-          disabled={!selectedText}
-          onClick={() => onCreateAnnotation("highlight", settings.highlightColor)}
-        >
-          Highlight selection
-        </button>
-        <button
-          type="button"
-          className="study-secondary-button"
-          disabled={!selectedText}
-          onClick={() => onCreateAnnotation("underline", settings.highlightColor)}
-        >
-          Underline selection
-        </button>
-        <button
-          type="button"
-          className="study-secondary-button"
-          disabled={!selectedText}
-          onClick={onRequestNote}
-        >
-          Add personal note
-        </button>
-      </div>
+      <details className="study-tool-group">
+        <summary>Organize a selection</summary>
+        <div className="study-annotation-actions" role="group" aria-label="Annotate selection">
+          <span>{selectedText ? `${selectedText.length} characters selected` : "Select text to annotate"}</span>
+          <button
+            type="button"
+            className="study-secondary-button"
+            disabled={!selectedText}
+            onClick={() => onCreateAnnotation("highlight", settings.highlightColor)}
+          >
+            Highlight selection
+          </button>
+          <button
+            type="button"
+            className="study-secondary-button"
+            disabled={!selectedText}
+            onClick={() => onCreateAnnotation("underline", settings.highlightColor)}
+          >
+            Underline selection
+          </button>
+          <button
+            type="button"
+            className="study-secondary-button"
+            disabled={!selectedText}
+            onClick={onRequestNote}
+          >
+            Add personal note
+          </button>
+        </div>
+      </details>
     </section>
   );
 }

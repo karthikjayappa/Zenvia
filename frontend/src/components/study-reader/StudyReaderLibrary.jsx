@@ -28,18 +28,6 @@ export default function StudyReaderLibrary({
 
   return (
     <div className="study-reader-library">
-      <section className="card study-reader-welcome" aria-labelledby="study-reader-welcome">
-        <div>
-          <p className="eyebrow">YOUR STUDY SPACE</p>
-          <h2 id="study-reader-welcome">Read at a pace that works for you</h2>
-          <p>
-            Keep your study PDFs together, make personal notes, and choose a
-            reading view that feels comfortable. Your files stay in Zenvia and
-            are never sent to the chatbot automatically.
-          </p>
-        </div>
-      </section>
-
       <StudyReaderDisplaySettings />
 
       <section

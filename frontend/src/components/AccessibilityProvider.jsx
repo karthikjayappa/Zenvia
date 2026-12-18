@@ -11,6 +11,7 @@ import {
   getAccessibilityPreferences,
   updateAccessibilityPreferences,
 } from "../services/api.js";
+import { createSpeechSequenceController } from "../utils/speechSequence.js";
 
 export const DEFAULT_ACCESSIBILITY_PREFERENCES = {
   font_size: "normal",
@@ -30,10 +31,13 @@ export function AccessibilityProvider({ user, children }) {
   const [preferencesError, setPreferencesError] = useState("");
   const [savingPreferences, setSavingPreferences] = useState(false);
   const [speechAvailable, setSpeechAvailable] = useState(false);
+  const [speechControlsAvailable, setSpeechControlsAvailable] = useState(false);
   const [speechState, setSpeechState] = useState("idle");
   const [speechStatus, setSpeechStatus] = useState("");
-  const speechSynthesisRef = useRef(null);
-  const activeUtteranceRef = useRef(null);
+  const [speechPosition, setSpeechPosition] = useState(null);
+  const [speechCanMovePrevious, setSpeechCanMovePrevious] = useState(false);
+  const [speechCanMoveNext, setSpeechCanMoveNext] = useState(false);
+  const speechControllerRef = useRef(null);
   const saveQueueRef = useRef(Promise.resolve());
   const userIdRef = useRef(user?.id);
 
@@ -79,11 +83,14 @@ export function AccessibilityProvider({ user, children }) {
   }, [preferences]);
 
   const stopReading = useCallback(() => {
-    const wasReading = activeUtteranceRef.current !== null;
-    speechSynthesisRef.current?.cancel();
-    activeUtteranceRef.current = null;
-    setSpeechState("idle");
-    if (wasReading) setSpeechStatus("Read-aloud stopped.");
+    if (speechControllerRef.current) {
+      speechControllerRef.current.stop();
+    } else {
+      setSpeechState("idle");
+      setSpeechPosition(null);
+      setSpeechCanMovePrevious(false);
+      setSpeechCanMoveNext(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -91,15 +98,49 @@ export function AccessibilityProvider({ user, children }) {
     const supported =
       typeof window.SpeechSynthesisUtterance === "function" &&
       speechSynthesis &&
-      typeof speechSynthesis.speak === "function";
-    speechSynthesisRef.current = supported ? speechSynthesis : null;
+      typeof speechSynthesis.speak === "function" &&
+      typeof speechSynthesis.cancel === "function";
     setSpeechAvailable(Boolean(supported));
+    setSpeechControlsAvailable(
+      Boolean(
+        supported &&
+          typeof speechSynthesis.pause === "function" &&
+          typeof speechSynthesis.resume === "function",
+      ),
+    );
     if (!supported) {
       setSpeechStatus("Read-aloud is not supported by this browser.");
+      return undefined;
     }
+    let active = true;
+    const controller = createSpeechSequenceController({
+      synthesis: speechSynthesis,
+      createUtterance: (text) => new window.SpeechSynthesisUtterance(text),
+      onStateChange: ({ state, status, item, canMovePrevious, canMoveNext }) => {
+        if (!active) return;
+        setSpeechState(state);
+        setSpeechStatus(status);
+        setSpeechPosition(
+          item
+            ? {
+                page_number: item.page_number,
+                paragraph_index: item.paragraph_index,
+                paragraph_number: item.paragraph_number,
+                paragraph_count: item.paragraph_count,
+              }
+            : null,
+        );
+        setSpeechCanMovePrevious(canMovePrevious);
+        setSpeechCanMoveNext(canMoveNext);
+      },
+    });
+    speechControllerRef.current = controller;
     return () => {
-      speechSynthesis?.cancel();
-      activeUtteranceRef.current = null;
+      active = false;
+      controller.stop();
+      if (speechControllerRef.current === controller) {
+        speechControllerRef.current = null;
+      }
     };
   }, []);
 
@@ -107,10 +148,18 @@ export function AccessibilityProvider({ user, children }) {
     stopReading();
   }, [location.pathname, stopReading]);
 
+  const startSpeechSequence = useCallback((items, options = {}) => {
+    const controller = speechControllerRef.current;
+    if (!speechAvailable || !controller) {
+      setSpeechStatus("Read-aloud is not supported by this browser.");
+      return false;
+    }
+    return controller.start(items, options);
+  }, [speechAvailable]);
+
   const speakText = useCallback((value, options = {}) => {
     const text = typeof value === "string" ? value.trim() : "";
-    const speechSynthesis = speechSynthesisRef.current;
-    if (!speechSynthesis || typeof window.SpeechSynthesisUtterance !== "function") {
+    if (!speechAvailable || !speechControllerRef.current) {
       setSpeechStatus("Read-aloud is not supported by this browser.");
       return false;
     }
@@ -118,45 +167,16 @@ export function AccessibilityProvider({ user, children }) {
       setSpeechStatus("There is no text available to read.");
       return false;
     }
-
-    speechSynthesis.cancel();
-    const utterance = new window.SpeechSynthesisUtterance(text);
-    if (options.voice) utterance.voice = options.voice;
-    if (Number.isFinite(options.rate)) {
-      utterance.rate = Math.max(0.1, Math.min(10, options.rate));
-    }
-    activeUtteranceRef.current = utterance;
-    utterance.onstart = () => {
-      if (activeUtteranceRef.current === utterance) {
-        setSpeechState("speaking");
-        setSpeechStatus("Reading aloud.");
-        options.onStart?.();
-      }
-    };
-    utterance.onboundary = (event) => {
-      if (activeUtteranceRef.current === utterance) options.onBoundary?.(event);
-    };
-    utterance.onend = () => {
-      if (activeUtteranceRef.current === utterance) {
-        activeUtteranceRef.current = null;
-        setSpeechState("idle");
-        setSpeechStatus("Read-aloud finished.");
-        options.onEnd?.();
-      }
-    };
-    utterance.onerror = () => {
-      if (activeUtteranceRef.current === utterance) {
-        activeUtteranceRef.current = null;
-        setSpeechState("idle");
-        setSpeechStatus("The browser could not read this text aloud.");
-        options.onError?.();
-      }
-    };
-    setSpeechState("speaking");
-    setSpeechStatus("Starting read-aloud.");
-    speechSynthesis.speak(utterance);
-    return true;
-  }, []);
+    return startSpeechSequence([{ text }], {
+      ...options,
+      onStart: () => options.onStart?.(),
+      onBoundary: (_item, event) => options.onBoundary?.(event),
+      onComplete: (state) => {
+        if (state === "completed") options.onEnd?.();
+      },
+      onError: (error) => options.onError?.(error),
+    });
+  }, [speechAvailable, startSpeechSequence]);
 
   const readSelectionOrPage = useCallback(() => {
     const selection = window.getSelection?.()?.toString().trim();
@@ -178,19 +198,19 @@ export function AccessibilityProvider({ user, children }) {
   }, [speakText]);
 
   const pauseReading = useCallback(() => {
-    if (speechSynthesisRef.current?.speaking) {
-      speechSynthesisRef.current.pause();
-      setSpeechState("paused");
-      setSpeechStatus("Read-aloud paused.");
-    }
+    speechControllerRef.current?.pause();
   }, []);
 
   const resumeReading = useCallback(() => {
-    if (speechSynthesisRef.current?.paused) {
-      speechSynthesisRef.current.resume();
-      setSpeechState("speaking");
-      setSpeechStatus("Read-aloud resumed.");
-    }
+    speechControllerRef.current?.resume();
+  }, []);
+
+  const moveSpeechPrevious = useCallback(() => {
+    speechControllerRef.current?.previousParagraph();
+  }, []);
+
+  const moveSpeechNext = useCallback(() => {
+    speechControllerRef.current?.nextParagraph();
   }, []);
 
   const savePreferences = useCallback((changes) => {
@@ -227,13 +247,20 @@ export function AccessibilityProvider({ user, children }) {
     savingPreferences,
     savePreferences,
     speechAvailable,
+    speechControlsAvailable,
     speechState,
     speechStatus,
+    speechPosition,
+    speechCanMovePrevious,
+    speechCanMoveNext,
     speakText,
+    startSpeechSequence,
     readSelectionOrPage,
     pauseReading,
     resumeReading,
     stopReading,
+    moveSpeechPrevious,
+    moveSpeechNext,
   };
 
   return (

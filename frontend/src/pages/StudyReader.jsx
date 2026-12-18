@@ -5,8 +5,8 @@ import { useAccessibility } from "../components/AccessibilityProvider.jsx";
 import { useAuth } from "../components/AuthProvider.jsx";
 import AccessibleTextView from "../components/study-reader/AccessibleTextView.jsx";
 import PdfDocumentViewer from "../components/study-reader/PdfDocumentViewer.jsx";
+import StudyReaderAssistant from "../components/study-reader/StudyReaderAssistant.jsx";
 import StudyReaderLibrary from "../components/study-reader/StudyReaderLibrary.jsx";
-import StudyReaderNotes from "../components/study-reader/StudyReaderNotes.jsx";
 import StudyReaderToolbar from "../components/study-reader/StudyReaderToolbar.jsx";
 import {
   createStudyReaderAnnotation,
@@ -26,6 +26,7 @@ import {
 } from "../services/api.js";
 import {
   extractPdfParagraphs,
+  createSpeechItems,
   findQuoteRange,
   findTextRanges,
   getPageText,
@@ -48,18 +49,22 @@ const DEFAULT_READER_SETTINGS = {
   speechRate: 1,
   voiceURI: "",
 };
-const MAX_SPEECH_DOCUMENT_CHARS = 16_000;
-
 export default function StudyReader() {
   const { user } = useAuth();
   const {
     speechAvailable,
+    speechControlsAvailable,
     speechState,
     speechStatus,
-    speakText,
+    speechPosition,
+    speechCanMovePrevious,
+    speechCanMoveNext,
+    startSpeechSequence,
     pauseReading,
     resumeReading,
     stopReading,
+    moveSpeechPrevious,
+    moveSpeechNext,
   } = useAccessibility();
   const [configuration, setConfiguration] = useState(null);
   const [documents, setDocuments] = useState([]);
@@ -83,6 +88,8 @@ export default function StudyReader() {
   const [selectedAnchor, setSelectedAnchor] = useState(null);
   const [readerSettings, setReaderSettings] = useState(DEFAULT_READER_SETTINGS);
   const [voices, setVoices] = useState([]);
+  const [speechMode, setSpeechMode] = useState("selected-paragraph");
+  const [speechPreparing, setSpeechPreparing] = useState(false);
   const [activeSentenceIndex, setActiveSentenceIndex] = useState(-1);
   const [activeParagraphIndex, setActiveParagraphIndex] = useState(0);
   const [searchText, setSearchText] = useState("");
@@ -98,12 +105,18 @@ export default function StudyReader() {
   const [readerError, setReaderError] = useState("");
   const [readerNotice, setReaderNotice] = useState("");
   const [readerProgress, setReaderProgress] = useState(null);
+  const [assistantOpen, setAssistantOpen] = useState(false);
   const openRequestRef = useRef(0);
   const textRequestRef = useRef(0);
   const searchRequestRef = useRef(0);
   const readerShellRef = useRef(null);
   const readingContentRef = useRef(null);
-  const speechDocumentMapRef = useRef([]);
+  const speechPreparationRef = useRef(0);
+  const pageNumberRef = useRef(pageNumber);
+
+  useEffect(() => {
+    pageNumberRef.current = pageNumber;
+  }, [pageNumber]);
 
   const currentPageText = pageContent?.pageNumber === pageNumber ? pageContent : null;
   const pageAnnotations = useMemo(
@@ -153,10 +166,22 @@ export default function StudyReader() {
       setVoices([]);
       return undefined;
     }
-    const updateVoices = () => setVoices(speech.getVoices());
+    const updateVoices = () =>
+      setVoices(
+        typeof speech.getVoices === "function" ? speech.getVoices() : [],
+      );
     updateVoices();
-    speech.addEventListener?.("voiceschanged", updateVoices);
-    return () => speech.removeEventListener?.("voiceschanged", updateVoices);
+    if (typeof speech.addEventListener === "function") {
+      speech.addEventListener("voiceschanged", updateVoices);
+      return () => speech.removeEventListener("voiceschanged", updateVoices);
+    }
+    const previousHandler = speech.onvoiceschanged;
+    speech.onvoiceschanged = updateVoices;
+    return () => {
+      if (speech.onvoiceschanged === updateVoices) {
+        speech.onvoiceschanged = previousHandler;
+      }
+    };
   }, [speechAvailable]);
 
   useEffect(() => {
@@ -236,14 +261,14 @@ export default function StudyReader() {
   }, [pageNumber, pdfDocument, readingMode, renderedPageNumber]);
 
   useEffect(() => {
-    if (speechState === "idle") {
+    if (speechState !== "speaking" && speechState !== "paused") {
       setActiveSentenceIndex(-1);
-      speechDocumentMapRef.current = [];
     }
   }, [speechState]);
 
   useEffect(
     () => () => {
+      speechPreparationRef.current += 1;
       stopReading();
       textRequestRef.current += 1;
       searchRequestRef.current += 1;
@@ -253,6 +278,13 @@ export default function StudyReader() {
 
   function updateReaderSettings(changes) {
     setReaderSettings((current) => ({ ...current, ...changes }));
+  }
+
+  function stopStudyReaderSpeech() {
+    speechPreparationRef.current += 1;
+    setSpeechPreparing(false);
+    setActiveSentenceIndex(-1);
+    stopReading();
   }
 
   async function handleUpload(file) {
@@ -289,8 +321,9 @@ export default function StudyReader() {
   }
 
   function openDocument(document) {
-    stopReading();
+    stopStudyReaderSpeech();
     const requestId = ++openRequestRef.current;
+    searchRequestRef.current += 1;
     if (selectedDocument) {
       saveStudyReaderProgress(selectedDocument.id, pageNumber).catch((error) => {
         setReaderNotice(`Reading progress could not be saved: ${error.message}`);
@@ -303,7 +336,10 @@ export default function StudyReader() {
     setPageContent(null);
     setAnnotations([]);
     setBookmarks([]);
-    setPageNumber(document.current_page || 1);
+    const initialPage = document.current_page || 1;
+    setPageNumber(initialPage);
+    pageNumberRef.current = initialPage;
+    setActiveParagraphIndex(0);
     setTotalPages(document.total_pages || 0);
     setReadingMode("original");
     setZoom(1);
@@ -311,6 +347,12 @@ export default function StudyReader() {
     setSelectedText("");
     setSelectedAnchor(null);
     setSimplifiedPassage(null);
+    setNoteRequested(false);
+    setSearchText("");
+    setSearchQuery("");
+    setSearchResults([]);
+    setSearchIndex(-1);
+    setSearching(false);
     setReaderError("");
     setReaderNotice("");
     setDocumentLoading(true);
@@ -333,7 +375,10 @@ export default function StudyReader() {
     ])
       .then(([progress, annotationResult, bookmarkResult]) => {
         if (requestId !== openRequestRef.current) return;
-        setPageNumber(progress.current_page);
+        if (pageNumberRef.current === initialPage) {
+          pageNumberRef.current = progress.current_page;
+          setPageNumber(progress.current_page);
+        }
         setReaderProgress(progress);
         setAnnotations(annotationResult.annotations);
         setBookmarks(bookmarkResult.bookmarks);
@@ -350,7 +395,11 @@ export default function StudyReader() {
   const handleDocumentLoaded = useCallback((pdf) => {
     setPdfDocument(pdf);
     setTotalPages(pdf.numPages);
-    setPageNumber((current) => Math.min(current, pdf.numPages));
+    setPageNumber((current) => {
+      const next = Math.min(current, pdf.numPages);
+      pageNumberRef.current = next;
+      return next;
+    });
     setDocumentLoading(false);
     setReaderError("");
   }, []);
@@ -375,9 +424,19 @@ export default function StudyReader() {
   }, [pageNumber]);
 
   function goToPage(nextPage, fromSpeech = false) {
-    if (!Number.isInteger(nextPage) || nextPage < 1 || nextPage > totalPages) return;
-    if (nextPage === pageNumber) return;
-    if (!fromSpeech) stopReading();
+    if (
+      !Number.isInteger(nextPage) ||
+      nextPage < 1 ||
+      nextPage > totalPages ||
+      nextPage === pageNumberRef.current
+    ) {
+      return;
+    }
+    if (!fromSpeech) {
+      stopStudyReaderSpeech();
+      setActiveParagraphIndex(0);
+    }
+    pageNumberRef.current = nextPage;
     setPageNumber(nextPage);
     setRenderedPageNumber(null);
     setReaderError("");
@@ -409,22 +468,31 @@ export default function StudyReader() {
   }
 
   function handleBackToLibrary() {
-    stopReading();
+    stopStudyReaderSpeech();
     openRequestRef.current += 1;
     textRequestRef.current += 1;
+    searchRequestRef.current += 1;
     setSelectedDocument(null);
     setFileData(null);
     setPdfDocument(null);
     setPageContent(null);
     setTotalPages(0);
     setPageNumber(1);
+    pageNumberRef.current = 1;
     setDocumentLoading(false);
     setAnnotations([]);
     setBookmarks([]);
     setSelectedText("");
     setSelectedAnchor(null);
     setSimplifiedPassage(null);
+    setNoteRequested(false);
+    setSearchText("");
+    setSearchQuery("");
+    setSearchResults([]);
+    setSearchIndex(-1);
+    setSearching(false);
     setReaderError("");
+    setReaderNotice("");
   }
 
   function handleSelectionChange() {
@@ -601,34 +669,56 @@ export default function StudyReader() {
     return voices.find((voice) => voice.voiceURI === readerSettings.voiceURI) || null;
   }
 
-  function readPageText(text, baseOffset = 0, page = pageNumber, segments = sentenceSegments) {
-    if (!text?.trim()) {
-      setSelectionMessage(
-        "This page has no extractable text. Scanned PDFs need OCR before they can be read aloud.",
-      );
-      return;
+  function getSelectedParagraphIndex() {
+    if (!currentPageText?.paragraphs.length) return 0;
+    const range = findQuoteRange(currentPageText.text, selectedAnchor);
+    if (range) {
+      let offset = 0;
+      for (let index = 0; index < currentPageText.paragraphs.length; index += 1) {
+        const paragraphEnd = offset + currentPageText.paragraphs[index].length;
+        if (range.start <= paragraphEnd) return index;
+        offset = paragraphEnd + 2;
+      }
     }
-    const pageMap = [{ page_number: page, start: 0, end: text.length, segments }];
-    speechDocumentMapRef.current = pageMap;
-    speakText(text, {
+    return Math.max(
+      0,
+      Math.min(activeParagraphIndex, currentPageText.paragraphs.length - 1),
+    );
+  }
+
+  function startSpeechItems(items, { autoAdvance, startIndex, highlightSentences = true }) {
+    if (!items.length) {
+      setSelectionMessage(
+        "No selectable text was found. Scanned PDFs need OCR before they can be read aloud.",
+      );
+      return false;
+    }
+    setReadingMode("accessible");
+    setActiveSentenceIndex(-1);
+    setSelectionMessage("");
+    return startSpeechSequence(items, {
       voice: speechVoice(),
       rate: readerSettings.speechRate,
-      onBoundary: (event) => {
+      autoAdvance,
+      startIndex,
+      statusForItem: (item) =>
+        `Reading paragraph ${item.paragraph_number} of ${item.paragraph_count} on page ${item.page_number}.`,
+      onItemStart: (item) => {
+        setActiveParagraphIndex(item.paragraph_index);
+        if (item.page_number !== pageNumberRef.current) {
+          goToPage(item.page_number, true);
+        }
+      },
+      onBoundary: (item, event) => {
+        if (!highlightSentences || !readerSettings.sentenceHighlighting) return;
         if (!Number.isFinite(event.charIndex)) return;
-        const character = baseOffset + event.charIndex;
-        const sentenceIndex = segments.findIndex(
+        const character = item.chunk_offset + event.charIndex;
+        const sentenceIndex = item.sentences.findIndex(
           (sentence) =>
             character >= sentence.start && character < sentence.end,
         );
-        setActiveSentenceIndex(sentenceIndex);
-        const activeSentence = segments[sentenceIndex];
-        if (readerSettings.paragraphHighlighting && activeSentence) {
-          setActiveParagraphIndex(activeSentence.paragraphIndex);
-        }
-        if (sentenceIndex >= 0 && readerSettings.sentenceHighlighting) {
-          document
-            .querySelector(".is-active-sentence")
-            ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        if (sentenceIndex >= 0) {
+          setActiveSentenceIndex(item.sentence_index_offset + sentenceIndex);
         }
       },
     });
@@ -636,111 +726,89 @@ export default function StudyReader() {
 
   function readSelectedText() {
     if (!selectedText || !currentPageText) return;
-    const range = findQuoteRange(currentPageText.text, selectedAnchor);
-    readPageText(
-      selectedText,
-      range?.start || 0,
-      pageNumber,
-      sentenceSegments,
-    );
+    const paragraphIndex = getSelectedParagraphIndex();
+    const paragraph = currentPageText.paragraphs[paragraphIndex];
+    const items = createSpeechItems([selectedText], pageNumber).map((item) => ({
+      ...item,
+      paragraph_index: paragraphIndex,
+      paragraph_number: paragraphIndex + 1,
+      paragraph_count: currentPageText.paragraphs.length,
+      paragraph_key: `${pageNumber}:${paragraphIndex}`,
+      sentence_index_offset: 0,
+      sentences: [],
+    }));
+    if (!paragraph) return;
+    startSpeechItems(items, { autoAdvance: false, startIndex: 0, highlightSentences: false });
   }
 
-  function readCurrentParagraph() {
-    if (!currentPageText?.paragraphs.length) return;
-    const index = Math.min(
-      activeParagraphIndex,
-      currentPageText.paragraphs.length - 1,
-    );
-    const paragraph = currentPageText.paragraphs[index];
-    let start = 0;
-    for (let current = 0; current < index; current += 1) {
-      start += currentPageText.paragraphs[current].length + 2;
-    }
-    const segments = sentenceSegments.filter(
-      (sentence) => sentence.paragraphIndex === index,
-    );
-    readPageText(paragraph, start, pageNumber, segments);
-  }
-
-  function readCurrentPage() {
-    if (!currentPageText) return;
-    readPageText(currentPageText.text, 0, pageNumber, sentenceSegments);
-  }
-
-  async function readWholeDocument() {
-    if (!pdfDocument) return;
-    setReaderNotice("Preparing document speech…");
-    const pageMap = [];
-    const textParts = [];
-    let totalLength = 0;
+  async function playSpeechMode() {
+    if (!pdfDocument || !selectedDocument) return;
+    const requestId = ++speechPreparationRef.current;
+    setSpeechPreparing(true);
+    setReaderNotice("");
+    setReaderError("");
+    setSelectionMessage("");
+    let items = [];
+    const pagesWithoutText = [];
     try {
-      for (let pageNumberToRead = 1; pageNumberToRead <= pdfDocument.numPages; pageNumberToRead += 1) {
-        const page = await pdfDocument.getPage(pageNumberToRead);
-        const content = await page.getTextContent();
-        const paragraphs = extractPdfParagraphs(content.items || []);
-        const pageText = getPageText(paragraphs);
-        if (!pageText) continue;
-        const separator = textParts.length ? "\n\n" : "";
-        const start = totalLength + separator.length;
-        const end = start + pageText.length;
-        const segments = getSentenceSegments(paragraphs);
-        pageMap.push({
-          page_number: pageNumberToRead,
-          start,
-          end,
-          segments,
-        });
-        textParts.push(pageText);
-        totalLength = end;
-        if (totalLength > MAX_SPEECH_DOCUMENT_CHARS) {
-          setReaderNotice(
-            `This document has more than ${MAX_SPEECH_DOCUMENT_CHARS.toLocaleString()} characters. Use “Read current page” or select a shorter passage.`,
+      if (speechMode === "full-document") {
+        for (let pageToRead = 1; pageToRead <= pdfDocument.numPages; pageToRead += 1) {
+          if (requestId !== speechPreparationRef.current) return;
+          const page = await pdfDocument.getPage(pageToRead);
+          const content = await page.getTextContent();
+          if (requestId !== speechPreparationRef.current) return;
+          const paragraphs = extractPdfParagraphs(content.items || []);
+          if (!paragraphs.length) pagesWithoutText.push(pageToRead);
+          items.push(...createSpeechItems(paragraphs, pageToRead));
+        }
+      } else {
+        if (!currentPageText?.paragraphs.length) {
+          setSelectionMessage(
+            "Wait for this page’s text to finish loading, or choose another page.",
           );
           return;
         }
+        items = createSpeechItems(currentPageText.paragraphs, pageNumber);
       }
     } catch (error) {
-      setReaderError(`The document text could not be prepared for speech: ${error.message}`);
+      if (requestId === speechPreparationRef.current) {
+        setReaderError(`The document text could not be prepared for speech: ${error.message}`);
+      }
       return;
+    } finally {
+      if (requestId === speechPreparationRef.current) setSpeechPreparing(false);
     }
-    const text = textParts.join("\n\n");
-    if (!text) {
-      setReaderNotice("No extractable text was found. OCR is required for scanned PDFs.");
+
+    if (requestId !== speechPreparationRef.current) return;
+    if (!items.length) {
+      setReaderNotice("No selectable text was found. OCR is required for scanned PDFs.");
       return;
     }
 
-    speechDocumentMapRef.current = pageMap;
-    setReaderNotice("");
-    speakText(text, {
-      voice: speechVoice(),
-      rate: readerSettings.speechRate,
-      onBoundary: (event) => {
-        if (!Number.isFinite(event.charIndex)) return;
-        const absoluteIndex = event.charIndex;
-        const activePage = pageMap.find(
-          (item) => absoluteIndex >= item.start && absoluteIndex < item.end,
-        );
-        if (!activePage) return;
-        const localIndex = absoluteIndex - activePage.start;
-        const activeSentence = activePage.segments.findIndex(
-          (sentence) =>
-            localIndex >= sentence.start && localIndex < sentence.end,
-        );
-        if (activePage.page_number !== pageNumber) {
-          goToPage(activePage.page_number, true);
-        }
-        setActiveSentenceIndex(activeSentence);
-        const sentence = activePage.segments[activeSentence];
-        if (readerSettings.paragraphHighlighting && sentence) {
-          setActiveParagraphIndex(sentence.paragraphIndex);
-        }
-        if (activeSentence >= 0 && readerSettings.sentenceHighlighting) {
-          document
-            .querySelector(".is-active-sentence")
-            ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-        }
-      },
+    const selectedParagraph = getSelectedParagraphIndex();
+    const startIndex = items.findIndex(
+      (item) =>
+        item.chunk_index === 0 &&
+        (speechMode === "full-document"
+          ? item.page_number > pageNumber ||
+            (item.page_number === pageNumber &&
+              item.paragraph_index >= selectedParagraph)
+          : item.paragraph_index >= selectedParagraph),
+    );
+    startSpeechItems(items, {
+      autoAdvance: speechMode !== "selected-paragraph",
+      startIndex: startIndex < 0 ? 0 : startIndex,
     });
+    if (pagesWithoutText.length) {
+      setReaderNotice(
+        `${pagesWithoutText.length} page${pagesWithoutText.length === 1 ? "" : "s"} has no selectable text and will be skipped. OCR is required for scanned pages.`,
+      );
+    }
+  }
+
+  function handleSpeechModeChange(event) {
+    stopStudyReaderSpeech();
+    setSpeechMode(event.target.value);
   }
 
   async function simplifyCurrentPassage() {
@@ -834,7 +902,7 @@ export default function StudyReader() {
       <div className="study-reader-page">
         <PageHeader
           title="Study Reader"
-          description="Read and organize study PDFs with tools that adapt to you."
+          description="Your study materials, in one comfortable reading space."
         />
         {readerNotice && <p className="success-message" role="status">{readerNotice}</p>}
         <StudyReaderLibrary
@@ -856,56 +924,208 @@ export default function StudyReader() {
       className={`study-reader-page${readerSettings.focusReading ? " is-focus-reading" : ""}`}
       ref={readerShellRef}
     >
-      <div className="study-reader-heading">
-        <div>
-          <p className="eyebrow">STUDY READER</p>
-          <h1>{selectedDocument.filename}</h1>
-          <p>
-            {totalPages || selectedDocument.total_pages}{" "}
-            {(totalPages || selectedDocument.total_pages) === 1 ? "page" : "pages"} ·{" "}
-            {readerProgress?.progress_percent ??
-              selectedDocument.progress_percent ??
-              0}% read
-          </p>
-        </div>
-        <div className="study-reader-heading-actions">
-          <button type="button" className="study-secondary-button" onClick={handleBackToLibrary}>
+      <header className="study-reader-topbar">
+        <div className="study-reader-document-title">
+          <button
+            type="button"
+            className="study-secondary-button"
+            onClick={handleBackToLibrary}
+          >
             Back to library
           </button>
-          <button type="button" className="study-secondary-button" onClick={toggleFullscreen}>
-            Full screen
+          <div>
+            <p className="eyebrow">READ</p>
+            <h1 title={selectedDocument.filename}>{selectedDocument.filename}</h1>
+          </div>
+        </div>
+
+        <div className="study-reader-primary-controls">
+          <div className="study-page-navigation" role="group" aria-label="PDF page navigation">
+            <button
+              type="button"
+              className="study-secondary-button study-icon-button"
+              onClick={() => goToPage(pageNumber - 1)}
+              disabled={pageNumber <= 1 || documentLoading}
+              aria-label="Previous page"
+              title="Previous page"
+            >
+              ‹
+            </button>
+            <label>
+              <span className="sr-only">Current PDF page</span>
+              <input
+                type="number"
+                min="1"
+                max={totalPages || selectedDocument.total_pages}
+                value={pageNumber}
+                onChange={handlePageInput}
+                aria-label="Current PDF page"
+              />
+              <span>of {totalPages || selectedDocument.total_pages}</span>
+            </label>
+            <button
+              type="button"
+              className="study-secondary-button study-icon-button"
+              onClick={() => goToPage(pageNumber + 1)}
+              disabled={
+                pageNumber >= (totalPages || selectedDocument.total_pages) ||
+                documentLoading
+              }
+              aria-label="Next page"
+              title="Next page"
+            >
+              ›
+            </button>
+          </div>
+
+          <div className="study-zoom-controls" role="group" aria-label="PDF zoom">
+            <button
+              type="button"
+              className="study-secondary-button study-icon-button"
+              onClick={() => {
+                setFitWidth(false);
+                setZoom((current) => Math.max(0.5, Math.round((current - 0.1) * 10) / 10));
+              }}
+              disabled={zoom <= 0.5 && !fitWidth}
+              aria-label="Zoom out"
+              title="Zoom out"
+            >
+              −
+            </button>
+            <span aria-live="polite">{Math.round((fitWidth ? 1 : zoom) * 100)}%</span>
+            <button
+              type="button"
+              className="study-secondary-button study-icon-button"
+              onClick={() => {
+                setFitWidth(false);
+                setZoom((current) => Math.min(2, Math.round((current + 0.1) * 10) / 10));
+              }}
+              disabled={zoom >= 2 && !fitWidth}
+              aria-label="Zoom in"
+              title="Zoom in"
+            >
+              +
+            </button>
+            <button
+              type="button"
+              className="study-secondary-button study-fit-button"
+              onClick={() => {
+                setFitWidth(true);
+                setZoom(1);
+              }}
+            >
+              Fit
+            </button>
+          </div>
+
+          <button
+            type="button"
+            className="study-assistant-toggle"
+            aria-expanded={assistantOpen}
+            aria-controls="study-reader-assistant"
+            onClick={() => setAssistantOpen((open) => !open)}
+          >
+            {assistantOpen ? "Hide assistant" : "Study assistant"}
           </button>
         </div>
-      </div>
+      </header>
 
-      <StudyReaderToolbar
-        readingMode={readingMode}
-        onReadingModeChange={(mode) => {
-          if (mode === "original") setRenderedPageNumber(null);
-          setReadingMode(mode);
-        }}
-        settings={readerSettings}
-        onSettingsChange={updateReaderSettings}
-        selectedText={selectedText}
-        speechAvailable={speechAvailable}
-        speechState={speechState}
-        speechStatus={speechStatus}
-        voices={voices}
-        onReadSelection={readSelectedText}
-        onReadParagraph={readCurrentParagraph}
-        onReadPage={readCurrentPage}
-        onReadDocument={readWholeDocument}
-        onPause={pauseReading}
-        onResume={resumeReading}
-        onStop={stopReading}
-        onCreateAnnotation={saveAnnotation}
-        onRequestNote={() => setNoteRequested(true)}
-        onToggleBookmark={toggleBookmark}
-        isBookmarked={Boolean(currentBookmarks)}
-        onSimplify={simplifyCurrentPassage}
-        simplifying={simplifying}
-        selectionMessage={selectionMessage}
-      />
+      <details className="study-reader-more-options">
+        <summary>More options</summary>
+        <div className="study-reader-more-content">
+          <div className="study-reader-secondary-actions">
+            <button
+              type="button"
+              className="study-secondary-button"
+              onClick={toggleFullscreen}
+            >
+              Full screen
+            </button>
+            <span>
+              {totalPages || selectedDocument.total_pages}{" "}
+              {(totalPages || selectedDocument.total_pages) === 1 ? "page" : "pages"} ·{" "}
+              {readerProgress?.progress_percent ??
+                selectedDocument.progress_percent ??
+                0}% read
+            </span>
+          </div>
+          <StudyReaderToolbar
+            readingMode={readingMode}
+            onReadingModeChange={(mode) => {
+              if (mode === "original") setRenderedPageNumber(null);
+              setReadingMode(mode);
+            }}
+            settings={readerSettings}
+            onSettingsChange={updateReaderSettings}
+            selectedText={selectedText}
+            speechAvailable={speechAvailable}
+            speechControlsAvailable={speechControlsAvailable}
+            speechState={speechState}
+            speechStatus={speechStatus}
+            speechPosition={speechPosition}
+            speechCanMovePrevious={speechCanMovePrevious}
+            speechCanMoveNext={speechCanMoveNext}
+            speechMode={speechMode}
+            speechPreparing={speechPreparing}
+            canStartSpeech={
+              speechMode === "full-document"
+                ? Boolean(pdfDocument)
+                : Boolean(currentPageText?.paragraphs.length)
+            }
+            voices={voices}
+            onSpeechModeChange={handleSpeechModeChange}
+            onPlay={playSpeechMode}
+            onReadSelection={readSelectedText}
+            onPause={pauseReading}
+            onResume={resumeReading}
+            onStop={stopStudyReaderSpeech}
+            onPreviousParagraph={moveSpeechPrevious}
+            onNextParagraph={moveSpeechNext}
+            onCreateAnnotation={saveAnnotation}
+            onRequestNote={() => {
+              setNoteRequested(true);
+              setAssistantOpen(true);
+            }}
+            onToggleBookmark={toggleBookmark}
+            isBookmarked={Boolean(currentBookmarks)}
+            selectionMessage={selectionMessage}
+          />
+          <form className="study-document-search" onSubmit={searchDocument}>
+            <label htmlFor="study-reader-search">Find in document</label>
+            <input
+              id="study-reader-search"
+              value={searchText}
+              onChange={(event) => setSearchText(event.target.value)}
+              maxLength={120}
+              placeholder="Search PDF text"
+            />
+            <button type="submit" disabled={searching || !searchText.trim()}>
+              {searching ? "Searching…" : "Search"}
+            </button>
+            {searchResults.length > 0 && (
+              <div className="study-search-results" role="group" aria-label="Search results">
+                <span>{searchIndex + 1} of {searchResults.length}</span>
+                <button
+                  type="button"
+                  className="study-secondary-button"
+                  onClick={() => moveSearchResult(-1)}
+                  aria-label="Previous search result"
+                >
+                  Previous
+                </button>
+                <button
+                  type="button"
+                  className="study-secondary-button"
+                  onClick={() => moveSearchResult(1)}
+                  aria-label="Next search result"
+                >
+                  Next
+                </button>
+              </div>
+            )}
+          </form>
+        </div>
+      </details>
 
       {readerError && (
         <div className="study-reader-error">
@@ -922,119 +1142,7 @@ export default function StudyReader() {
       )}
       {readerNotice && <p className="study-reader-status" role="status">{readerNotice}</p>}
       {documentLoading && <p role="status">Opening your private PDF…</p>}
-      {pdfDocument && readingMode === "original" && renderedPageNumber === pageNumber && (
-        <p className="study-reader-status" role="status">
-          Document loaded. Page {pageNumber} rendered.
-        </p>
-      )}
-
-      <div className="study-reader-controls">
-        <div className="study-page-navigation" role="group" aria-label="PDF page navigation">
-          <button
-            type="button"
-            className="study-secondary-button"
-            onClick={() => goToPage(pageNumber - 1)}
-            disabled={pageNumber <= 1 || documentLoading}
-          >
-            Previous page
-          </button>
-          <label>
-            Page
-            <input
-              type="number"
-              min="1"
-              max={totalPages || selectedDocument.total_pages}
-              value={pageNumber}
-              onChange={handlePageInput}
-              aria-label="Current PDF page"
-            />
-            of {totalPages || selectedDocument.total_pages}
-          </label>
-          <button
-            type="button"
-            className="study-secondary-button"
-            onClick={() => goToPage(pageNumber + 1)}
-            disabled={
-              pageNumber >= (totalPages || selectedDocument.total_pages) ||
-              documentLoading
-            }
-          >
-            Next page
-          </button>
-          <button
-            type="button"
-            className="study-secondary-button"
-            onClick={() => {
-              setFitWidth(false);
-              setZoom((current) => Math.max(0.5, Math.round((current - 0.1) * 10) / 10));
-            }}
-            disabled={zoom <= 0.5 && !fitWidth}
-            aria-label="Zoom out"
-          >
-            −
-          </button>
-          <span aria-live="polite">{Math.round((fitWidth ? 1 : zoom) * 100)}%</span>
-          <button
-            type="button"
-            className="study-secondary-button"
-            onClick={() => {
-              setFitWidth(false);
-              setZoom((current) => Math.min(2, Math.round((current + 0.1) * 10) / 10));
-            }}
-            disabled={zoom >= 2 && !fitWidth}
-            aria-label="Zoom in"
-          >
-            +
-          </button>
-          <button
-            type="button"
-            className="study-secondary-button"
-            onClick={() => {
-              setFitWidth(true);
-              setZoom(1);
-            }}
-          >
-            Fit to width
-          </button>
-        </div>
-
-        <form className="study-document-search" onSubmit={searchDocument}>
-          <label htmlFor="study-reader-search">Find in document</label>
-          <input
-            id="study-reader-search"
-            value={searchText}
-            onChange={(event) => setSearchText(event.target.value)}
-            maxLength={120}
-            placeholder="Search PDF text"
-          />
-          <button type="submit" disabled={searching || !searchText.trim()}>
-            {searching ? "Searching…" : "Search"}
-          </button>
-          {searchResults.length > 0 && (
-            <div className="study-search-results" role="group" aria-label="Search results">
-              <span>{searchIndex + 1} of {searchResults.length}</span>
-              <button
-                type="button"
-                className="study-secondary-button"
-                onClick={() => moveSearchResult(-1)}
-                aria-label="Previous search result"
-              >
-                Previous
-              </button>
-              <button
-                type="button"
-                className="study-secondary-button"
-                onClick={() => moveSearchResult(1)}
-                aria-label="Next search result"
-              >
-                Next
-              </button>
-            </div>
-          )}
-        </form>
-      </div>
-
-      <div className="study-reader-workspace">
+      <div className={`study-reader-workspace${assistantOpen ? " has-assistant" : ""}`}>
         <main className={`study-reader-reading-pane is-${readerSettings.background}`}>
           <div
             className="study-reader-reading-content"
@@ -1074,6 +1182,15 @@ export default function StudyReader() {
                     }
                     paragraphHighlighting={readerSettings.paragraphHighlighting}
                     activeParagraphIndex={activeParagraphIndex}
+                    activeSpeechParagraphIndex={
+                      speechPosition?.page_number === pageNumber
+                        ? speechPosition.paragraph_index
+                        : -1
+                    }
+                    speechActive={
+                      (speechState === "speaking" || speechState === "paused") &&
+                      speechPosition?.page_number === pageNumber
+                    }
                     onParagraphFocus={setActiveParagraphIndex}
                     onSelectionChange={handleSelectionChange}
                     style={textViewStyle}
@@ -1100,12 +1217,19 @@ export default function StudyReader() {
           )}
         </main>
 
-        <StudyReaderNotes
+        <StudyReaderAssistant
+          selectedText={selectedText}
+          currentPageText={currentPageText}
+          simplifiedPassage={simplifiedPassage}
+          simplifying={simplifying}
+          maxChars={configuration?.simplify_max_chars ?? 4000}
+          hidden={!assistantOpen}
           annotations={annotations}
           bookmarks={bookmarks}
-          selectedText={selectedText}
           noteRequested={noteRequested}
-          saving={savingAnnotation}
+          savingAnnotation={savingAnnotation}
+          onSimplify={simplifyCurrentPassage}
+          onReturnToOriginal={() => setSimplifiedPassage(null)}
           onSaveNote={(note) =>
             saveAnnotation("note", readerSettings.highlightColor, note)
           }
@@ -1115,34 +1239,6 @@ export default function StudyReader() {
           onRemoveBookmark={removeBookmark}
         />
       </div>
-
-      {simplifiedPassage && (
-        <section className="study-simplification" aria-labelledby="study-simplified-heading">
-          <div className="study-simplification-heading">
-            <div>
-              <p className="eyebrow">LOCAL AI TRANSFORMATION</p>
-              <h2 id="study-simplified-heading">{simplifiedPassage.label}</h2>
-            </div>
-            <button
-              type="button"
-              className="study-secondary-button"
-              onClick={() => setSimplifiedPassage(null)}
-            >
-              Return to original
-            </button>
-          </div>
-          <div className="study-simplification-columns">
-            <article>
-              <h3>Original passage</h3>
-              <p>{simplifiedPassage.original}</p>
-            </article>
-            <article>
-              <h3>Simplified passage</h3>
-              <p>{simplifiedPassage.simplified}</p>
-            </article>
-          </div>
-        </section>
-      )}
 
       <p className="study-reader-retention-note">
         PDFs, reading position, bookmarks and annotations are saved privately to

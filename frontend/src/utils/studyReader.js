@@ -1,25 +1,48 @@
+const LIST_ITEM_PATTERN = /^((?:[-*•●▪◦‣⁃]|\d{1,3}[.)]|[A-Za-z][.)])\s+)/u;
+
 export function extractPdfParagraphs(items) {
   const paragraphs = [];
   let lines = [];
   let line = "";
+  let lineLastItem = null;
+  let lastListParagraphIndex = null;
   let previousY = null;
   let previousHeight = 0;
 
   const finishLine = () => {
-    const text = line.replace(/\s+/g, " ").trim();
-    if (text) lines.push(text);
+    const text = line
+      .replace(/[\u00a0\u202f]/g, " ")
+      .replace(/[\r\n]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
     line = "";
+    lineLastItem = null;
+    if (!text) return;
+    if (LIST_ITEM_PATTERN.test(text)) {
+      if (lines.length) paragraphs.push(lines.join(" "));
+      lines = [];
+      paragraphs.push(text);
+      lastListParagraphIndex = paragraphs.length - 1;
+    } else if (lastListParagraphIndex !== null) {
+      paragraphs[lastListParagraphIndex] += ` ${text}`;
+    } else {
+      lines.push(text);
+    }
   };
   const finishParagraph = () => {
     finishLine();
     if (lines.length) paragraphs.push(lines.join(" "));
     lines = [];
+    lastListParagraphIndex = null;
   };
 
   for (const item of items) {
     if (typeof item.str !== "string" || !item.str) continue;
     const y = Number(item.transform?.[5]);
-    const height = Math.abs(Number(item.transform?.[3])) || previousHeight || 10;
+    const height =
+      Math.hypot(Number(item.transform?.[2]) || 0, Number(item.transform?.[3]) || 0) ||
+      previousHeight ||
+      10;
     if (
       Number.isFinite(y) &&
       Number.isFinite(previousY) &&
@@ -29,9 +52,25 @@ export function extractPdfParagraphs(items) {
     }
 
     if (line && !/\s$/.test(line) && !/^\s/.test(item.str)) {
-      line += " ";
+      const currentX = Number(item.transform?.[4]);
+      const previousX = Number(lineLastItem?.transform?.[4]);
+      const previousWidth = Number(lineLastItem?.width);
+      const currentWidth = Number(item.width);
+      const hasCoordinates =
+        Number.isFinite(currentX) &&
+        Number.isFinite(previousX) &&
+        Number.isFinite(previousWidth);
+      const gap = hasCoordinates
+        ? item.dir === "rtl"
+          ? previousX - (currentX + (Number.isFinite(currentWidth) ? currentWidth : 0))
+          : currentX - (previousX + previousWidth)
+        : Number.NaN;
+      if (!Number.isFinite(gap) || gap > Math.max(0.5, height * 0.2)) {
+        line += " ";
+      }
     }
     line += item.str;
+    lineLastItem = item;
     if (item.hasEOL) finishLine();
     if (Number.isFinite(y)) previousY = y;
     previousHeight = height;
@@ -40,8 +79,101 @@ export function extractPdfParagraphs(items) {
   return paragraphs;
 }
 
+export function getReaderParagraphType(text) {
+  const value = text.trim();
+  const listItem = LIST_ITEM_PATTERN.exec(value);
+  if (listItem) {
+    return {
+      type: "list-item",
+      ordered: /^\d|^[A-Za-z][.)]/.test(listItem[1]),
+      marker: listItem[1],
+    };
+  }
+  const numberedHeading =
+    /^(?:\d+(?:\.\d+)*|[IVX]+)\s+[A-Z][\w\s,:;()/-]{1,90}$/;
+  const allCapsHeading =
+    value.length <= 100 &&
+    /[A-Z]/.test(value) &&
+    value === value.toLocaleUpperCase() &&
+    !/[.!?]$/.test(value);
+  if (numberedHeading.test(value) || allCapsHeading) {
+    const section = /^(\d+(?:\.\d+)+)\s+/.exec(value);
+    return {
+      type: "heading",
+      level: section ? 3 : 2,
+    };
+  }
+  const words = value.split(/\s+/);
+  const titleCaseHeading =
+    value.length <= 80 &&
+    words.length >= 2 &&
+    words.length <= 8 &&
+    !/[.!?;:]$/.test(value) &&
+    words.every((word) => {
+      const cleanWord = word.replace(/^[^A-Za-z]+|[^A-Za-z]+$/g, "");
+      return (
+        !cleanWord ||
+        /^[A-Z][a-z]+$/.test(cleanWord) ||
+        /^(and|or|the|of|to|a|an|in|for|on)$/i.test(cleanWord)
+      );
+    });
+  if (titleCaseHeading) {
+    return { type: "subheading", level: 3 };
+  }
+  return { type: "paragraph" };
+}
+
 export function getPageText(paragraphs) {
   return paragraphs.join("\n\n");
+}
+
+export function createSpeechItems(paragraphs, pageNumber, maxChunkLength = 3500) {
+  const chunkLimit = Math.max(1, Math.floor(maxChunkLength) || 3500);
+  const paragraphCount = paragraphs.filter((paragraph) => paragraph.trim()).length;
+  const items = [];
+  let pageOffset = 0;
+  let sentenceIndexOffset = 0;
+  let paragraphNumber = 0;
+
+  paragraphs.forEach((paragraph, paragraphIndex) => {
+    if (!paragraph.trim()) {
+      pageOffset += paragraph.length + 2;
+      return;
+    }
+    paragraphNumber += 1;
+    const sentences = getSentenceSegments([paragraph]);
+    let chunkOffset = 0;
+    let chunkIndex = 0;
+    while (chunkOffset < paragraph.length) {
+      let end = Math.min(chunkOffset + chunkLimit, paragraph.length);
+      if (end < paragraph.length) {
+        const boundary = paragraph.lastIndexOf(" ", end);
+        if (boundary > chunkOffset) end = boundary;
+      }
+      const text = paragraph.slice(chunkOffset, end).trim();
+      const actualOffset = paragraph.indexOf(text, chunkOffset);
+      if (!text || actualOffset < 0) break;
+      items.push({
+        text,
+        page_number: pageNumber,
+        paragraph_index: paragraphIndex,
+        paragraph_number: paragraphNumber,
+        paragraph_count: paragraphCount,
+        paragraph_key: `${pageNumber}:${paragraphIndex}`,
+        paragraph_offset: pageOffset,
+        chunk_offset: actualOffset,
+        chunk_index: chunkIndex,
+        sentence_index_offset: sentenceIndexOffset,
+        sentences,
+      });
+      chunkIndex += 1;
+      chunkOffset = actualOffset + text.length;
+      while (/\s/.test(paragraph[chunkOffset] || "")) chunkOffset += 1;
+    }
+    pageOffset += paragraph.length + 2;
+    sentenceIndexOffset += sentences.length;
+  });
+  return items;
 }
 
 export function getSentenceSegments(paragraphs) {

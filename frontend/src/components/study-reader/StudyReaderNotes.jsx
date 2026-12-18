@@ -21,7 +21,7 @@ export default function StudyReaderNotes({
   }
 
   return (
-    <aside className="study-reader-notes" aria-label="Personal notes and bookmarks">
+    <div className="study-reader-notes">
       {noteRequested && (
         <form className="card study-note-form" onSubmit={submitNote}>
           <h2>Add a note to this selection</h2>
@@ -115,7 +115,7 @@ export default function StudyReaderNotes({
           <p>No saved annotations yet. Select text in the PDF to mark it or add a note.</p>
         )}
       </section>
-    </aside>
+    </div>
   );
 }
 
