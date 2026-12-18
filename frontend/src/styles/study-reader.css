@@ -868,4 +868,59 @@ html[data-high-contrast="true"] .study-reader-reading-pane.is-dark .reader-reada
     animation-iteration-count: 1 !important;
     transition-duration: .01ms !important;
   }
+
+  :root[data-theme="dark"] .study-reader-welcome,
+  :root[data-theme="dark"] .study-reader-dropzone,
+  :root[data-theme="dark"] .study-reader-upload-icon,
+  :root[data-theme="dark"] .study-document-icon,
+  :root[data-theme="dark"] .study-reader-library article,
+  :root[data-theme="dark"] .study-tool-group,
+  :root[data-theme="dark"] .study-reader-toolbar,
+  :root[data-theme="dark"] .study-search-results,
+  :root[data-theme="dark"] .study-annotation-card,
+  :root[data-theme="dark"] .study-reader-notes {
+    color: var(--text-primary);
+    border-color: var(--border);
+    background-color: var(--surface);
+  }
+
+  :root[data-theme="dark"] .study-reader-welcome,
+  :root[data-theme="dark"] .study-reader-dropzone.is-dragging {
+    background-color: var(--secondary);
+  }
+
+  :root[data-theme="dark"] .study-reader-welcome p:last-child,
+  :root[data-theme="dark"] .study-reader-dropzone p,
+  :root[data-theme="dark"] .study-reader-library p,
+  :root[data-theme="dark"] .study-reader-heading p:last-child {
+    color: var(--text-secondary);
+  }
+
+  :root[data-theme="dark"] .study-reader-dropzone {
+    border-color: var(--border);
+    background-color: var(--surface-elevated);
+  }
+
+  :root[data-theme="dark"] .study-reader-upload-icon,
+  :root[data-theme="dark"] .study-document-icon {
+    color: var(--primary-dark);
+    background-color: var(--surface-elevated);
+  }
+
+  :root[data-theme="dark"] .study-reader-page :is(input, textarea, select) {
+    color: var(--text-primary);
+    border-color: var(--border);
+    background-color: var(--surface-elevated);
+  }
+
+  :root[data-theme="dark"] .study-reader-page :is(button, .study-secondary-button) {
+    color: var(--primary-dark);
+    border-color: var(--border);
+    background-color: var(--surface);
+  }
+
+  :root[data-theme="dark"] .study-reader-page button:hover {
+    border-color: var(--primary);
+    background-color: var(--secondary);
+  }
 }

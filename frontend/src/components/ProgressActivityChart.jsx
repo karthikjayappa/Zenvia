@@ -8,6 +8,7 @@ import {
 } from "chart.js";
 import { Bar } from "react-chartjs-2";
 import { useAccessibility } from "./AccessibilityProvider.jsx";
+import { useTheme } from "./ThemeProvider.jsx";
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip, Legend);
 
@@ -17,6 +18,7 @@ export default function ProgressActivityChart({
   period,
 }) {
   const { preferences } = useAccessibility();
+  const { theme } = useTheme();
   const hasActivity = activity.some(
     (day) =>
       day.tasks_completed ||
@@ -24,7 +26,15 @@ export default function ProgressActivityChart({
       day.mood_checkins,
   );
   const highContrast = preferences.high_contrast;
-  const chartTextColor = highContrast ? "#111111" : "#718078";
+  const chartTextColor = highContrast
+    ? "#111111"
+    : theme === "dark" ? "#B0BEB2" : "#68766B";
+  const chartGridColor = highContrast
+    ? "#777777"
+    : theme === "dark" ? "#34453A" : "#edf1ed";
+  const seriesColors = theme === "dark"
+    ? ["#91B49A", "#89B8C2", "#D8B477"]
+    : ["#6d9d82", "#91b5bd", "#c89b5b"];
   const fontScale = {
     small: 0.875,
     normal: 1,
@@ -37,7 +47,7 @@ export default function ProgressActivityChart({
       {
         label: "Tasks completed",
         data: activity.map((day) => day.tasks_completed),
-        backgroundColor: highContrast ? "#004e98" : "#6d9d82",
+        backgroundColor: highContrast ? "#004e98" : seriesColors[0],
         borderColor: highContrast ? "#000000" : "transparent",
         borderWidth: highContrast ? 2 : 0,
         borderRadius: 5,
@@ -45,7 +55,7 @@ export default function ProgressActivityChart({
       {
         label: "Focus sessions completed",
         data: activity.map((day) => day.focus_sessions),
-        backgroundColor: highContrast ? "#7a3e00" : "#91b5bd",
+        backgroundColor: highContrast ? "#7a3e00" : seriesColors[1],
         borderColor: highContrast ? "#000000" : "transparent",
         borderWidth: highContrast ? 2 : 0,
         borderRadius: 5,
@@ -53,7 +63,7 @@ export default function ProgressActivityChart({
       {
         label: "Mood check-ins",
         data: activity.map((day) => day.mood_checkins),
-        backgroundColor: highContrast ? "#7c2d5a" : "#c89b5b",
+        backgroundColor: highContrast ? "#7c2d5a" : seriesColors[2],
         borderColor: highContrast ? "#000000" : "transparent",
         borderWidth: highContrast ? 2 : 0,
         borderRadius: 5,
@@ -73,11 +83,13 @@ export default function ProgressActivityChart({
         },
       },
       tooltip: {
-        backgroundColor: highContrast ? "#ffffff" : undefined,
-        titleColor: highContrast ? "#111111" : undefined,
-        bodyColor: highContrast ? "#111111" : undefined,
-        borderColor: highContrast ? "#111111" : undefined,
-        borderWidth: highContrast ? 2 : 0,
+        backgroundColor: highContrast
+          ? "#ffffff"
+          : theme === "dark" ? "#24342A" : "#29352D",
+        titleColor: highContrast ? "#111111" : "#EDF3ED",
+        bodyColor: highContrast ? "#111111" : "#EDF3ED",
+        borderColor: highContrast ? "#111111" : theme === "dark" ? "#34453A" : "#E4E9E0",
+        borderWidth: 1,
       },
     },
     scales: {
@@ -94,7 +106,7 @@ export default function ProgressActivityChart({
       y: {
         beginAtZero: true,
         border: { display: false },
-        grid: { color: highContrast ? "#777777" : "#edf1ed" },
+        grid: { color: chartGridColor },
         ticks: {
           color: chartTextColor,
           precision: 0,

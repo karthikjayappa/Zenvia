@@ -7,11 +7,13 @@ import {
 } from "chart.js";
 import { Bar } from "react-chartjs-2";
 import { useAccessibility } from "./AccessibilityProvider.jsx";
+import { useTheme } from "./ThemeProvider.jsx";
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip);
 
 export default function WeeklyActivityChart({ activity }) {
   const { preferences } = useAccessibility();
+  const { theme } = useTheme();
   const highContrast = preferences.high_contrast;
   const fontScale = {
     small: 0.875,
@@ -19,15 +21,25 @@ export default function WeeklyActivityChart({ activity }) {
     large: 1.125,
     "extra-large": 1.25,
   }[preferences.font_size];
-  const chartTextColor = highContrast ? "#111111" : "#718078";
+  const chartTextColor = highContrast
+    ? "#111111"
+    : theme === "dark" ? "#B0BEB2" : "#68766B";
+  const chartGridColor = highContrast
+    ? "#777777"
+    : theme === "dark" ? "#34453A" : "#edf1ed";
+  const barColor = highContrast
+    ? "#004e98"
+    : theme === "dark" ? "#91B49A" : "#6d9d82";
   const chartData = {
     labels: activity.map(({ date }) => formatDate(date)),
     datasets: [
       {
         label: "Tasks completed",
         data: activity.map(({ completed }) => completed),
-        backgroundColor: highContrast ? "#004e98" : "#6d9d82",
-        hoverBackgroundColor: highContrast ? "#003366" : "#39765e",
+        backgroundColor: barColor,
+        hoverBackgroundColor: highContrast
+          ? "#003366"
+          : theme === "dark" ? "#A6C5AD" : "#39765e",
         borderColor: highContrast ? "#000000" : "transparent",
         borderWidth: highContrast ? 2 : 0,
         borderRadius: 6,
@@ -41,11 +53,13 @@ export default function WeeklyActivityChart({ activity }) {
     plugins: {
       legend: { display: false },
       tooltip: {
-        backgroundColor: highContrast ? "#ffffff" : undefined,
-        titleColor: highContrast ? "#111111" : undefined,
-        bodyColor: highContrast ? "#111111" : undefined,
-        borderColor: highContrast ? "#111111" : undefined,
-        borderWidth: highContrast ? 2 : 0,
+        backgroundColor: highContrast
+          ? "#ffffff"
+          : theme === "dark" ? "#24342A" : "#29352D",
+        titleColor: highContrast ? "#111111" : "#EDF3ED",
+        bodyColor: highContrast ? "#111111" : "#EDF3ED",
+        borderColor: highContrast ? "#111111" : theme === "dark" ? "#34453A" : "#E4E9E0",
+        borderWidth: 1,
         callbacks: {
           label: (context) => `${context.parsed.y} tasks completed`,
         },
@@ -60,7 +74,7 @@ export default function WeeklyActivityChart({ activity }) {
       y: {
         beginAtZero: true,
         border: { display: false },
-        grid: { color: highContrast ? "#777777" : "#edf1ed" },
+        grid: { color: chartGridColor },
         ticks: {
           color: chartTextColor,
           precision: 0,

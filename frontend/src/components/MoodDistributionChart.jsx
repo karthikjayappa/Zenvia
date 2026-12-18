@@ -7,22 +7,28 @@ import {
 import { Doughnut } from "react-chartjs-2";
 import { MOOD_OPTIONS } from "../utils/moodAnalytics.js";
 import { useAccessibility } from "./AccessibilityProvider.jsx";
+import { useTheme } from "./ThemeProvider.jsx";
 
 ChartJS.register(ArcElement, Tooltip, Legend);
 
 export default function MoodDistributionChart({ mood, period }) {
   const { preferences } = useAccessibility();
+  const { theme } = useTheme();
   const highContrast = preferences.high_contrast;
   const colors = highContrast
     ? ["#004e98", "#006b45", "#525252", "#7a3e00", "#7c2d5a"]
-    : MOOD_OPTIONS.map(({ color }) => color);
+    : theme === "dark"
+      ? ["#91B49A", "#B6CF9F", "#8EC2C5", "#9FB5D5", "#D8B477"]
+      : MOOD_OPTIONS.map(({ color }) => color);
   const chartData = {
     labels: MOOD_OPTIONS.map(({ value }) => value),
     datasets: [
       {
         data: MOOD_OPTIONS.map(({ value }) => mood.distribution[value] || 0),
         backgroundColor: colors,
-        borderColor: highContrast ? "#111111" : "#ffffff",
+        borderColor: highContrast
+          ? "#111111"
+          : theme === "dark" ? "#1C2921" : "#FFFFFF",
         borderWidth: 2,
       },
     ],
@@ -35,11 +41,13 @@ export default function MoodDistributionChart({ mood, period }) {
     plugins: {
       legend: { display: false },
       tooltip: {
-        backgroundColor: highContrast ? "#ffffff" : undefined,
-        titleColor: highContrast ? "#111111" : undefined,
-        bodyColor: highContrast ? "#111111" : undefined,
-        borderColor: highContrast ? "#111111" : undefined,
-        borderWidth: highContrast ? 2 : 0,
+        backgroundColor: highContrast
+          ? "#ffffff"
+          : theme === "dark" ? "#24342A" : "#29352D",
+        titleColor: highContrast ? "#111111" : "#EDF3ED",
+        bodyColor: highContrast ? "#111111" : "#EDF3ED",
+        borderColor: highContrast ? "#111111" : theme === "dark" ? "#34453A" : "#E4E9E0",
+        borderWidth: 1,
       },
     },
   };

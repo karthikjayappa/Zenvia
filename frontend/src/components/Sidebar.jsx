@@ -1,14 +1,23 @@
+import {
+  BookOpen,
+  ChartNoAxesColumnIncreasing,
+  CheckSquare,
+  House,
+  MessageCircle,
+  Settings,
+  Smile,
+} from "lucide-react";
 import { NavLink } from "react-router-dom";
 import LogoutButton from "./LogoutButton.jsx";
 
 const links = [
-  ["Dashboard", "/"],
-  ["Tasks", "/tasks"],
-  ["Focus Mode", "/focus"],
-  ["Mood tracker", "/mood"],
-  ["Chatbot", "/chatbot"],
-  ["Study Reader", "/study-reader"],
-  ["Progress", "/progress"],
+  ["Dashboard", "/", House],
+  ["Mood Tracker", "/mood", Smile],
+  ["Chatbot", "/chatbot", MessageCircle],
+  ["Study Assistant", "/tasks", CheckSquare],
+  ["Study Reader", "/study-reader", BookOpen],
+  ["Progress", "/progress", ChartNoAxesColumnIncreasing],
+  ["Settings", "/settings", Settings],
 ];
 
 export default function Sidebar() {
@@ -20,13 +29,14 @@ export default function Sidebar() {
       </NavLink>
       <p className="nav-caption">YOUR SPACE</p>
       <nav aria-label="Main navigation">
-        {links.map(([label, path]) => (
+        {links.map(([label, path, Icon]) => (
           <NavLink
             key={path}
             to={path}
             end={path === "/"}
             className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}
           >
+            <Icon className="nav-icon" size={18} strokeWidth={1.8} aria-hidden="true" />
             {label}
           </NavLink>
         ))}

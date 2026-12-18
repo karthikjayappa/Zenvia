@@ -12,11 +12,13 @@ import {
   MOOD_OPTIONS,
 } from "../utils/moodAnalytics.js";
 import { useAccessibility } from "./AccessibilityProvider.jsx";
+import { useTheme } from "./ThemeProvider.jsx";
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip);
 
 export default function MoodAnalytics({ analytics }) {
   const { preferences } = useAccessibility();
+  const { theme } = useTheme();
   const highContrast = preferences.high_contrast;
   const fontScale = {
     small: 0.875,
@@ -24,8 +26,15 @@ export default function MoodAnalytics({ analytics }) {
     large: 1.125,
     "extra-large": 1.25,
   }[preferences.font_size];
-  const chartTextColor = highContrast ? "#111111" : "#718078";
-  const chartGridColor = highContrast ? "#777777" : "#edf1ed";
+  const chartTextColor = highContrast
+    ? "#111111"
+    : theme === "dark" ? "#A8B6AA" : "#68766B";
+  const chartGridColor = highContrast
+    ? "#777777"
+    : theme === "dark" ? "#34453A" : "#edf1ed";
+  const moodColors = theme === "dark"
+    ? ["#91B49A", "#B6CF9F", "#8EC2C5", "#9FB5D5", "#D8B477"]
+    : MOOD_OPTIONS.map(({ color }) => color);
   const chartData = {
     labels: MOOD_OPTIONS.map(({ value }) => value),
     datasets: [
@@ -35,7 +44,7 @@ export default function MoodAnalytics({ analytics }) {
         ),
         backgroundColor: highContrast
           ? ["#111111", "#004e98", "#006b3c", "#8a3200", "#6a1b9a"]
-          : MOOD_OPTIONS.map(({ color }) => color),
+          : moodColors,
         borderColor: highContrast ? "#000000" : "transparent",
         borderWidth: highContrast ? 2 : 0,
         borderRadius: 6,
@@ -49,11 +58,13 @@ export default function MoodAnalytics({ analytics }) {
     plugins: {
       legend: { display: false },
       tooltip: {
-        backgroundColor: highContrast ? "#ffffff" : undefined,
-        titleColor: highContrast ? "#111111" : undefined,
-        bodyColor: highContrast ? "#111111" : undefined,
-        borderColor: highContrast ? "#111111" : undefined,
-        borderWidth: highContrast ? 2 : 0,
+        backgroundColor: highContrast
+          ? "#ffffff"
+          : theme === "dark" ? "#24342A" : "#29352D",
+        titleColor: highContrast ? "#111111" : "#EDF3ED",
+        bodyColor: highContrast ? "#111111" : "#EDF3ED",
+        borderColor: highContrast ? "#111111" : theme === "dark" ? "#34453A" : "#E4E9E0",
+        borderWidth: 1,
         callbacks: {
           label: (context) => `${context.parsed.y} self-reported check-ins`,
         },

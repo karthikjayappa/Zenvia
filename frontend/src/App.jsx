@@ -11,16 +11,20 @@ import MoodTracker from "./pages/MoodTracker.jsx";
 import Progress from "./pages/Progress.jsx";
 import Register from "./pages/Register.jsx";
 import Tasks from "./pages/Tasks.jsx";
+import Settings from "./pages/Settings.jsx";
+import { ThemeProvider } from "./components/ThemeProvider.jsx";
 
 const StudyReader = lazy(() => import("./pages/StudyReader.jsx"));
 
 export default function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter>
-        <AuthenticatedRoutes />
-      </BrowserRouter>
-    </AuthProvider>
+    <ThemeProvider>
+      <AuthProvider>
+        <BrowserRouter>
+          <AuthenticatedRoutes />
+        </BrowserRouter>
+      </AuthProvider>
+    </ThemeProvider>
   );
 }
 
@@ -53,6 +57,7 @@ function AuthenticatedRoutes() {
               element={<Navigate to="/study-reader" replace />}
             />
             <Route path="progress" element={<Progress />} />
+            <Route path="settings" element={<Settings />} />
           </Route>
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
